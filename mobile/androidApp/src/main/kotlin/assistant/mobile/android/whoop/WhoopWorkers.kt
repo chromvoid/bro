@@ -52,7 +52,7 @@ class WhoopCollectWorker(context: Context, parameters: WorkerParameters) : Corou
         val home = AndroidNativeOrigins.homeOrigin(applicationContext)
         val origin = inputData.getString("origin") ?: home
         if (origin != home) {
-            WorkManager.getInstance(applicationContext).cancelWorkById(id)
+            WorkManager.getInstance(applicationContext).cancelWorkById(id).await()
             return Result.success()
         }
         val collector = inputData.getString("collector") ?: return Result.success()
@@ -67,7 +67,7 @@ class WhoopUploadWorker(context: Context, parameters: WorkerParameters) : Corout
         val home = AndroidNativeOrigins.homeOrigin(applicationContext)
         val origin = inputData.getString("origin") ?: home
         if (origin != home) {
-            WorkManager.getInstance(applicationContext).cancelWorkById(id)
+            WorkManager.getInstance(applicationContext).cancelWorkById(id).await()
             return Result.success()
         }
         val collector = inputData.getString("collector") ?: return Result.success()
