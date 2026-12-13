@@ -551,7 +551,7 @@ internal fun AssistantScreen(
             },
             onSend = { scope.launch { sendDraftAndShow() } })
     }
-    if (searchOpen) AssistantSearchSheet(controller.search,
+    if (searchOpen) AssistantSearchSheet(controller.search, timezone,
         onDismiss = { searchOpen = false; controller.search.close() },
         onPick = { id -> searchOpen = false; controller.search.close(); openMessage(id) })
     if (photoSheetOpen) PhotoAcquisitionSheet(

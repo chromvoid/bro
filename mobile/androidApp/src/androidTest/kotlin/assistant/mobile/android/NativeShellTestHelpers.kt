@@ -9,7 +9,6 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,10 +20,10 @@ internal fun SemanticsNodeInteraction.performScrollToIfScrollable(): SemanticsNo
     return this
 }
 
-/** Scroll submission above the password keyboard, then wait for the settled Today shell. */
+/** Fill both fields without opening the keyboard while the submit button scrolls into view. */
 internal fun ComposeTestRule.loginNativeClient(login: String, password: String, imeClosed: () -> Boolean) {
     onNodeWithTag("login_login").performScrollTo().performTextReplacement(login)
-    onNodeWithTag("login_password").performScrollTo().performTextInput(password)
+    onNodeWithTag("login_password").performScrollTo().performTextReplacement(password)
     onNodeWithTag("login_submit").performScrollTo().assertIsDisplayed().performClick()
     waitUntil(15_000) { onAllNodes(hasTestTag("screen_Today")).fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("screen_Today").assertIsDisplayed()

@@ -5,20 +5,24 @@ import androidx.compose.ui.platform.LocalConfiguration
 import assistant.mobile.core.GeneratedStrings
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+// OffsetDateTime reads both "Z" and "+00:00"; Instant.parse rejects an offset on older Android versions.
+private fun chatInstant(value: String): Instant = OffsetDateTime.parse(value).toInstant()
+
 internal fun chatMessageMoment(value: String, timezone: String, includeDate: Boolean = false): String = runCatching {
     val zone = ZoneId.of(timezone)
-    val moment = Instant.parse(value).atZone(zone)
+    val moment = chatInstant(value).atZone(zone)
     val today = Instant.now().atZone(zone).toLocalDate()
     val pattern = if (includeDate && moment.toLocalDate() != today) "d MMM, HH:mm" else "HH:mm"
     moment.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
 }.getOrDefault(value)
 
 internal fun chatMessageDay(value: String, timezone: String): LocalDate? = runCatching {
-    Instant.parse(value).atZone(ZoneId.of(timezone)).toLocalDate()
+    chatInstant(value).atZone(ZoneId.of(timezone)).toLocalDate()
 }.getOrNull()
 
 @Composable

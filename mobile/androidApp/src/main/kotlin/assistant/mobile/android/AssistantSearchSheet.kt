@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AssistantSearchSheet(search: AssistantSearchController, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun AssistantSearchSheet(search: AssistantSearchController, timezone: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val state by search.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -55,13 +56,15 @@ internal fun AssistantSearchSheet(search: AssistantSearchController, onDismiss: 
                 Text(localized(if (state.loading) GeneratedStrings.State.loading else GeneratedStrings.Common.search))
             }
             state.error?.let { ErrorMessage(it, "assistant_search_error") }
+            // A card, not a TextButton: the button's pill shape clips the corners of a multi-line answer.
             state.hits.forEach { hit ->
-                TextButton(onClick = { onPick(hit.id) }, modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 64.dp).testTag("assistant_search_result_${hit.id}")) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${localized(if (hit.author == "assistant") GeneratedStrings.Assistant.searchAssistant else GeneratedStrings.Assistant.you)} · ${hit.occurredAt}",
+                OutlinedCard(onClick = { onPick(hit.id) }, modifier = Modifier.fillMaxWidth()
+                    .testTag("assistant_search_result_${hit.id}")) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${localized(if (hit.author == "assistant") GeneratedStrings.Assistant.searchAssistant else GeneratedStrings.Assistant.you)} · ${chatMessageMoment(hit.occurredAt, timezone, includeDate = true)}",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(hit.text, style = MaterialTheme.typography.bodyLarge)
+                        if (hit.author == "assistant") AssistantMarkdown(hit.text)
+                        else Text(hit.text, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
