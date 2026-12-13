@@ -1,6 +1,6 @@
 {
  "id": "portfolio.get",
- "version": "1.0.0",
+ "version": "1.1.0",
  "description": "Портфель Bybit по единому счёту, Funding и Earn: балансы монет с разбивкой по счетам, стоимость в USD, доли, изменения за день, неделю и месяц с выделением ввода-вывода средств и рыночного результата, позиции Earn.",
  "when_to_use": "Вопросы о текущих балансах, стоимости портфеля и её изменении.",
  "when_not_to_use": "История стоимости по времени (portfolio.history), PnL конкретной пары (position.summary).",
@@ -203,6 +203,22 @@
     ]
    },
    "btc_usdt_price": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "decimal",
+    "maxLength": 64
+   },
+   "ltc_btc_price": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "decimal",
+    "maxLength": 64
+   },
+   "ltc_btc_day_change_pct": {
     "type": [
      "string",
      "null"
