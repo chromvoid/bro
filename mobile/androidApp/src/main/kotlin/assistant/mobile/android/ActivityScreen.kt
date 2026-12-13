@@ -1,5 +1,6 @@
 package assistant.mobile.android
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -30,7 +32,10 @@ import assistant.mobile.core.personal.*
 import assistant.mobile.design.R as DesignR
 import assistant.mobile.platform.ring.RingController
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -185,7 +190,7 @@ internal fun ActivityWriteStatus(state: ActivityState, controller: ActivityContr
 @Composable
 private fun ActivityRangeNavigation(state: ActivityState, controller: ActivityController) {
     val scope = rememberCoroutineScope()
-    var anchorDraft by remember(state.anchor) { mutableStateOf(state.anchor) }
+    val context = LocalContext.current
     Text(activityDay(state.range.from) + " — " + activityDay(state.anchor), modifier = Modifier.testTag("activity_range"))
     ActivityChoices(listOf("7", "30", "90"), state.period.toString(), { stringResource(DesignR.string.activity_period, it) },
         "activity_period") { scope.launch { controller.selectRange(it.toInt(), state.anchor, state.range.kind) } }
@@ -197,10 +202,17 @@ private fun ActivityRangeNavigation(state: ActivityState, controller: ActivityCo
             Text(stringResource(DesignR.string.activity_next_period))
         }
     }
-    ActivityField(anchorDraft, { anchorDraft = it }, DesignR.string.activity_until, "activity_range_until", true)
-    TextButton(onClick = { scope.launch { controller.selectRange(state.period, anchorDraft, state.range.kind) } },
-        enabled = runCatching { LocalDate.parse(anchorDraft).toString() == anchorDraft && anchorDraft <= state.today }.getOrDefault(false),
-        modifier = Modifier.heightIn(min = 48.dp).testTag("activity_range_apply")) { Text(stringResource(DesignR.string.activity_change_period)) }
+    // The period's last day comes from the system picker, never typed as YYYY-MM-DD.
+    TextButton(onClick = {
+        val anchor = runCatching { LocalDate.parse(state.anchor) }.getOrNull() ?: return@TextButton
+        DatePickerDialog(context, { _, year, month, day ->
+            scope.launch { controller.selectRange(state.period, LocalDate.of(year, month + 1, day).toString(), state.range.kind) }
+        }, anchor.year, anchor.monthValue - 1, anchor.dayOfMonth).apply {
+            runCatching { LocalDate.parse(state.today) }.getOrNull()?.let { today ->
+                datePicker.maxDate = today.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }
+        }.show()
+    }, modifier = Modifier.heightIn(min = 48.dp).testTag("activity_range_apply")) { Text(stringResource(DesignR.string.activity_change_period)) }
 }
 
 @Composable
@@ -345,7 +357,8 @@ private fun ActivityDynamics(state: ActivityState, controller: ActivityControlle
 }
 
 internal fun activityDayMillis(day: String): Double = runCatching { LocalDate.parse(day).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli().toDouble() }.getOrDefault(0.0)
-internal fun activityChartDate(value: Double): String = java.time.Instant.ofEpochMilli(value.toLong()).atZone(ZoneOffset.UTC).toLocalDate().toString()
+internal fun activityChartDate(value: Double): String = java.time.Instant.ofEpochMilli(value.toLong()).atZone(ZoneOffset.UTC).toLocalDate()
+    .format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("ru-RU")))
 
 @Composable
 private fun ActivityStepsEditor(state: ActivityState, controller: ActivityController) {
