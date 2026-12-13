@@ -18,7 +18,6 @@ import binascii
 from datetime import datetime, timezone
 import hashlib
 import importlib.util
-import io
 import json
 import os
 from pathlib import Path
@@ -43,25 +42,17 @@ EPOCH = 1767225600  # 2026-01-01T00:00:00Z: version codes count minutes from her
 
 
 def production_release(environ):
-    """Last published primary artifact, from a successful main release's successful publish job.
-
-    The CI repository token reads release metadata only. No family session or production SSH is
-    needed. Historical artifacts may contain multiple APKs; only the primary manifest is read.
-    The final dev.assistant.shell artifact also anchors the first com.chromvoid.bro release;
-    this is a version baseline, not a cross-package Android upgrade. Missing/expired artifacts
-    fail closed instead of treating an unknown production code as zero.
-    """
+    """Find the last successful main publication in Forgejo and read its public APK manifest."""
     api = environ.get('GITHUB_API_URL', '').rstrip('/')
     repository, token = environ.get('GITHUB_REPOSITORY'), environ.get('GITHUB_TOKEN')
     if not api or not repository or not token:
         raise CheckError('Production version check needs the CI repository API and token')
     base = f'{api}/repos/{repository}'
 
-    def fetch(path, *, binary=False):
+    def fetch(path):
         request = urllib.request.Request(base + path, headers={'Authorization': f'token {token}'})
         with urllib.request.urlopen(request, timeout=120) as response:
-            content = response.read()
-        return content if binary else json.loads(content)
+            return json.load(response)
 
     page = 1
     while True:
@@ -76,24 +67,19 @@ def production_release(environ):
             jobs = fetch(f'/actions/runs/{run["id"]}/jobs')
             if not any(job.get('name') == 'publish' and job.get('status') == 'success' for job in jobs):
                 continue
-            artifacts = fetch(f'/actions/runs/{run["id"]}/artifacts')
-            artifact = next((item for item in artifacts if item.get('name', '').startswith('android-release-')
-                             and not item.get('expired')), None)
-            if artifact is None:
-                raise CheckError(f'Published release run {run["index_in_repo"]} has no retained artifact')
-            with zipfile.ZipFile(io.BytesIO(fetch(f'/actions/artifacts/{artifact["id"]}/zip', binary=True))) as archive:
-                for name in archive.namelist():
-                    if Path(name).name != 'release.json':
-                        continue
-                    report = json.loads(archive.read(name))
-                    if report.get('package') not in (PACKAGE, 'dev.assistant.shell'):
-                        continue
-                    code = report.get('version_code')
-                    if (not isinstance(code, int) or isinstance(code, bool) or not 1 < code <= 2_100_000_000
-                            or report.get('commit') != run.get('commit_sha')
-                            or report.get('certificate_sha256') != pinned()):
-                        raise CheckError('Published production artifact has invalid identity, code or certificate')
-                    return {'version_code': code, 'run': run['index_in_repo'], 'commit': report['commit']}
+            # CI archives expire. The manifest ships with the APK and needs no Forgejo credentials.
+            commit = run.get('commit_sha')
+            if not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit):
+                raise CheckError('Published Android run has an invalid commit')
+            url = f'https://github.com/chromvoid/bro/releases/download/release-{commit[:12]}/release.json'
+            with urllib.request.urlopen(urllib.request.Request(url), timeout=120) as response:
+                report = json.load(response)
+            code = report.get('version_code') if isinstance(report, dict) else None
+            if (not isinstance(code, int) or isinstance(code, bool) or not 1 < code <= 2_100_000_000
+                    or report.get('package') != PACKAGE or report.get('commit') != commit
+                    or report.get('certificate_sha256') != pinned()):
+                raise CheckError('Published Android manifest has invalid identity, code or certificate')
+            return {'version_code': code, 'run': run['index_in_repo'], 'commit': commit}
         if page * 30 >= result.get('total_count', page * 30):
             break
         page += 1
@@ -398,7 +384,7 @@ def main():
     parser.add_argument('--origin', help='https origin the app opens (default: ASSISTANT_ORIGIN)')
     parser.add_argument('--previous-origin', help='Previous https origin (default: ASSISTANT_PREVIOUS_ORIGIN)')
     parser.add_argument('--check-production', action='store_true',
-                        help='Require a versionCode newer than the last published production CI artifact')
+                        help='Require a versionCode newer than the last published production APK')
     parser.add_argument('--check-updates', action='store_true', help='Verify signed APK and update refusals')
     parser.add_argument('--out', type=Path, default=ROOT / 'build/android-release')
     parser.add_argument('--bootstrap', action='store_true', help='Provision official tooling in a private cache')
