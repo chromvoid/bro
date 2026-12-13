@@ -504,9 +504,9 @@ export class PnlModel extends Model {
     if (period === this.period.value) return
     this.period.value = period
     this.recall()
-    this.changed(false)
     if (active) void this.refresh()
     else this.invalidate()
+    this.changed(false)
   }
 
   /**
@@ -516,9 +516,16 @@ export class PnlModel extends Model {
   count(unit: string): void {
     if (this.positions.value.kind === 'ready' && unit === this.shownUnit()) return
     this.unit.value = unit
-    this.recall()
-    this.changed(false)
-    void this.refresh()
+    void this.recalculate(false)
+  }
+
+  private recalculate(reset: boolean): Promise<void> {
+    if (reset) this.lists.clear()
+    else this.recall()
+    // Start the list first. A coin opened without a list otherwise starts the same read itself.
+    const pending = this.refresh()
+    this.changed(reset)
+    return pending
   }
 
   /** Makes `coin` (null: USD) the unit results are counted in by default, here and in the chat. */
@@ -526,9 +533,7 @@ export class PnlModel extends Model {
     if (!this.canSetStrategy.value || this.saving.value) return
     if (await this.save(TOOLS.strategy, { coin }, StrategyResult)) {
       this.unit.value = null
-      this.lists.clear()
-      this.changed(true)
-      await this.refresh()
+      await this.recalculate(true)
     }
   }
 
@@ -536,9 +541,7 @@ export class PnlModel extends Model {
   async useMethod(method: LotMethod): Promise<void> {
     if (this.saving.value || method === this.shownMethod()) return
     this.method.value = method
-    this.recall()
-    this.changed(false)
-    await this.refresh()
+    await this.recalculate(false)
   }
 
   async saveMethod(): Promise<void> {
@@ -546,9 +549,7 @@ export class PnlModel extends Model {
     if (!method || !this.canSetMethod.value || this.saving.value) return
     if (await this.save(TOOLS.method, { method }, MethodResult)) {
       this.method.value = null
-      this.lists.clear()
-      this.changed(true)
-      await this.refresh()
+      await this.recalculate(true)
     }
   }
 
@@ -559,11 +560,7 @@ export class PnlModel extends Model {
   async setCore(coin: string, qty: string | null, since: string | null = null): Promise<boolean> {
     if (!this.canSetCore.value || this.saving.value) return false
     const saved = await this.save(TOOLS.core, { coin, qty, since }, CoreResult)
-    if (saved) {
-      this.lists.clear()
-      this.changed(true)
-      await this.refresh()
-    }
+    if (saved) await this.recalculate(true)
     return saved
   }
 
@@ -1093,7 +1090,7 @@ export class Trading {
   selectPeriod(period: Period): void {
     if (period === this.pnl.period.value) return
     this.portfolio.select(period, this.current === 'portfolio')
-    this.pnl.select(period, this.current === 'pnl')
+    this.pnl.select(period, this.current === 'pnl' || this.current === 'position')
     for (const page of [this.orderHistory, this.trades, this.cashflow.list]) page.reset()
     this.cashflow.invalidate()
     if (['trades', 'history', 'cashflow'].includes(this.current)) this.refresh()

@@ -340,7 +340,8 @@ describe('positions', () => {
       [TOOLS.chart]: completed(example(TOOLS.chart, 'ltc').data),
       [TOOLS.strategy]: completed(example(TOOLS.strategy, 'btc').data),
     })
-    const pnl = new PnlModel(host, () => NOW)
+    const trading = new Trading(host, () => NOW)
+    const { pnl, coin } = trading
     await pnl.refresh()
     expect(pnl.shownUnit()).toBe('USD')
     pnl.count('BTC')
@@ -355,19 +356,25 @@ describe('positions', () => {
       include_closed: true,
       include_stables: true,
     })
-    const coin = new CoinModel(host, () => NOW, pnl)
     coin.select('LTC')
-    await coin.refresh()
+    trading.show('position')
+    await settled()
     // A coin's page reads its position and its chart, in the list's unit.
     expect(calls.slice(-2)).toEqual([
       { tool: TOOLS.position, args: { range: { period: '30d' }, unit: 'BTC', coin: 'LTC' } },
       { tool: TOOLS.chart, args: { range: { period: '30d' }, unit: 'BTC', coin: 'LTC' } },
     ])
     expect(valueOf(coin.chart.value)?.trades).toHaveLength(2)
-    coin.pnl.select(PERIODS[5], false)
-    coin.recall()
-    void coin.refresh()
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    const before = calls.length
+    pnl.count('ETH')
+    await settled()
+    expect(calls.slice(before).map((call) => call.tool)).toEqual([
+      TOOLS.positions,
+      TOOLS.position,
+      TOOLS.chart,
+    ])
+    trading.selectPeriod(PERIODS[5])
+    await settled()
     expect(calls.at(-1)!.args.range).toEqual({ period: 'all' })
     await pnl.setStrategy('BTC')
     expect(calls.find((call) => call.tool === TOOLS.strategy)!.args).toEqual({ coin: 'BTC' })
