@@ -100,7 +100,10 @@ const groups = computed(() => {
     <ReadStatus :model="list.page.value" :host="host" shape="list" @retry="refresh" />
     <template v-if="page">
       <section class="bg-card space-y-4 rounded-3xl border p-5" data-testid="cashflow-totals">
-        <dl v-if="page.totals.usd" class="grid grid-cols-3 gap-2">
+        <p v-if="page.totals.usd?.unpriced_count" class="text-warning text-sm">
+          {{ t('unpriced', String(page.totals.usd.unpriced_count)) }}
+        </p>
+        <dl v-if="page.totals.usd" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div class="bg-muted/50 rounded-2xl p-3">
             <dt class="text-muted-foreground text-xs">{{ t('came_in') }}</dt>
             <dd class="text-success font-medium tabular-nums">
@@ -143,9 +146,6 @@ const groups = computed(() => {
             />
           </dl>
         </details>
-        <p v-if="page.totals.usd?.unpriced_count" class="text-muted-foreground text-sm">
-          {{ t('unpriced', String(page.totals.usd.unpriced_count)) }}
-        </p>
         <p class="text-muted-foreground text-sm">{{ t('flows_hint') }}</p>
       </section>
       <p v-if="!page.items.length" class="text-muted-foreground text-sm">{{ t('no_cashflow') }}</p>
@@ -168,7 +168,18 @@ const groups = computed(() => {
                   <ArrowUpRight v-else class="size-4" />
                 </span>
                 <div class="min-w-0 flex-1">
-                  <p class="font-medium">{{ operationLabel(item.operation, item.note) }}</p>
+                  <button
+                    type="button"
+                    class="text-primary text-left font-medium"
+                    @click="
+                      host.navigate({
+                        name: 'position',
+                        ids: { coin: item.coin, from: 'cashflow' },
+                      })
+                    "
+                  >
+                    {{ operationLabel(item.operation, item.note) }}
+                  </button>
                   <p class="text-muted-foreground text-xs">
                     {{
                       [route(item), dateTime(item.occurred_at, zone), marked(item)]

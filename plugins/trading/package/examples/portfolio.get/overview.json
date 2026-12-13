@@ -67,7 +67,11 @@
    "stream": "live",
    "last_reconcile_at": "2026-09-25T09:58:00Z",
    "history_complete": true,
-   "coverage_from": "2024-09-26T00:00:00Z"
-  }
+   "coverage_from": "2024-09-26T00:00:00Z",
+   "prices_at": "2026-09-25T10:00:02Z",
+   "executions_at": "2026-09-25T09:58:00Z",
+   "missing_quotes": 0
+  },
+  "unpriced_count": 0
  }
 }

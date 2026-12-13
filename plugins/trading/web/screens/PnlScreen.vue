@@ -85,8 +85,23 @@ const ranked = computed(() =>
       value: item.realized_in_range === null ? null : Number(item.realized_in_range),
       text: money(item.realized_in_range, true),
     }))
-    .sort((a, b) => (b.value ?? Number.NEGATIVE_INFINITY) - (a.value ?? Number.NEGATIVE_INFINITY))
-    .slice(0, 10),
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+)
+const groups = computed(() =>
+  [
+    {
+      label: t('leaders'),
+      items: ranked.value.filter((row) => row.value !== null && row.value > 0).slice(0, 5),
+    },
+    {
+      label: t('losses'),
+      items: ranked.value
+        .filter((row) => row.value !== null && row.value < 0)
+        .reverse()
+        .slice(0, 5),
+    },
+    { label: t('missing_results'), items: ranked.value.filter((row) => row.value === null) },
+  ].filter((group) => group.items.length),
 )
 const tone = (value: string | null | undefined) =>
   !value || !/[1-9]/.test(value) ? '' : value.startsWith('-') ? 'text-destructive' : 'text-success'
@@ -134,7 +149,7 @@ const lifetimeTotals = computed(() => {
         :selected="model.period.value"
         :label="(period) => t(period.label)"
         :name="t('pnl_period')"
-        @select="(period) => model.select(period)"
+        @select="(period) => trading.selectPeriod(period)"
       />
     </div>
     <p v-if="model.saveError.value" class="text-destructive text-sm" role="alert">
@@ -169,14 +184,18 @@ const lifetimeTotals = computed(() => {
         <p v-if="!ranked.length" class="text-muted-foreground text-sm">
           {{ t('pnl_no_realized') }}
         </p>
-        <RankBars
+        <div
           v-else
-          :items="ranked"
-          :label="t('pnl_realized_by_coin')"
-          clickable
+          role="group"
+          :aria-label="t('pnl_realized_by_coin')"
           data-testid="results-by-coin"
-          @select="go"
-        />
+          class="space-y-3"
+        >
+          <div v-for="group in groups" :key="group.label">
+            <h3 class="text-muted-foreground text-xs">{{ group.label }}</h3>
+            <RankBars :items="group.items" :label="group.label" clickable @select="go" />
+          </div>
+        </div>
       </section>
 
       <section

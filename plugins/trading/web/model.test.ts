@@ -13,7 +13,6 @@ import type {
 import * as contracts from './contracts'
 import { TOOLS } from './contracts'
 import {
-  CHART_RANGES,
   CoinModel,
   FLOW_FILTERS,
   FlowsModel,
@@ -300,15 +299,31 @@ describe('money movements', () => {
     const { host, calls } = fakeHost({
       [TOOLS.flows]: () => completed({ ...page, next_cursor: calls.length === 2 ? 'p2' : null }),
     })
-    const flows = new FlowsModel(host, () => NOW)
-    await flows.refresh()
+    const trading = new Trading(host, () => NOW)
+    trading.show('cashflow', 'BTC')
+    const flows = trading.cashflow
+    await settled()
     flows.select(FLOW_FILTERS.find((filter) => filter.key === 'outside')!)
     await new Promise((resolve) => setTimeout(resolve, 0))
     await flows.list.more()
     expect(calls.map((call) => call.args)).toEqual([
-      { limit: 50 },
-      { internal: false, limit: 50 },
-      { internal: false, limit: 50, cursor: 'p2' },
+      { coin: 'BTC', range: { period: '30d' }, limit: 50 },
+      { coin: 'BTC', range: { period: '30d' }, internal: false, limit: 50 },
+      { coin: 'BTC', range: { period: '30d' }, internal: false, limit: 50, cursor: 'p2' },
+    ])
+    trading.selectPeriod(PERIODS[1])
+    trading.show('trades', 'BTC')
+    trading.show('orders', 'BTC')
+    trading.show('history', 'BTC')
+    trading.show('trades', 'BTC', 'o1')
+    await settled()
+    const selection = { coin: 'BTC', range: { period: '7d' }, limit: 50 }
+    expect(calls.slice(3)).toEqual([
+      { tool: TOOLS.flows, args: { ...selection, internal: false } },
+      { tool: TOOLS.executions, args: selection },
+      { tool: TOOLS.openOrders, args: { coin: 'BTC', limit: 50 } },
+      { tool: TOOLS.orderHistory, args: selection },
+      { tool: TOOLS.executions, args: { order_id: 'o1', limit: 50 } },
     ])
   })
 })
@@ -346,10 +361,12 @@ describe('positions', () => {
     // A coin's page reads its position and its chart, in the list's unit.
     expect(calls.slice(-2)).toEqual([
       { tool: TOOLS.position, args: { range: { period: '30d' }, unit: 'BTC', coin: 'LTC' } },
-      { tool: TOOLS.chart, args: { range: { period: '1y' }, unit: 'BTC', coin: 'LTC' } },
+      { tool: TOOLS.chart, args: { range: { period: '30d' }, unit: 'BTC', coin: 'LTC' } },
     ])
     expect(valueOf(coin.chart.value)?.trades).toHaveLength(2)
-    coin.show(CHART_RANGES[2])
+    coin.pnl.select(PERIODS[5], false)
+    coin.recall()
+    void coin.refresh()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(calls.at(-1)!.args.range).toEqual({ period: 'all' })
     await pnl.setStrategy('BTC')
@@ -376,6 +393,8 @@ describe('positions', () => {
     await pnl.refresh()
     expect(pnl.shownMethod()).toBe('lifo')
     await pnl.useMethod('fifo')
+    expect(calls.some((call) => call.tool === TOOLS.method)).toBe(false)
+    await pnl.saveMethod()
     expect(calls.filter((call) => call.tool === TOOLS.method).map((call) => call.args)).toEqual([
       { method: 'fifo' },
     ])
@@ -426,6 +445,8 @@ describe('positions', () => {
     const pnl = new PnlModel(host, () => NOW)
     await pnl.refresh()
     await pnl.useMethod('fifo')
+    expect(calls.some((call) => call.tool === TOOLS.method)).toBe(false)
+    await pnl.saveMethod()
     expect(pnl.saveError.value?.code).toBe('forbidden')
     expect(pnl.method.value).toBe('fifo')
     expect(pnl.shownMethod()).toBe('fifo')
@@ -523,10 +544,10 @@ describe('events', () => {
       'position',
       'sync',
     ])
-    expect([...affected(delivered('trading.data.changed', ['something_new']))]).toHaveLength(8)
+    expect([...affected(delivered('trading.data.changed', ['something_new']))]).toHaveLength(9)
     expect([...affected(delivered('trading.sync.progress'))]).toEqual(['sync'])
     expect([...affected({ kind: 'denied', status: 403 })]).toEqual([])
-    expect([...affected({ kind: 'resync', cursor: 'c' })]).toHaveLength(8)
+    expect([...affected({ kind: 'resync', cursor: 'c' })]).toHaveLength(9)
   })
 
   it('reloads the visible screen once for a burst of events', async () => {
@@ -551,8 +572,10 @@ describe('events', () => {
       })
     expect(trading.live.value).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 400))
-    // One reload: the overview, the history and the trading result.
-    expect(fake.calls.length - before).toBe(3)
+    expect(fake.calls.slice(before).map((call) => call.tool)).toEqual([
+      TOOLS.portfolio,
+      TOOLS.history,
+    ])
     trading.close()
   })
 })
@@ -580,15 +603,23 @@ describe('reads that overlap', () => {
     const older = new Promise<InvocationOutcome>((resolve) => (finish = resolve))
     const fake = fakeHost({})
     let calls = 0
-    fake.host.invoke = async () => {
+    fake.host.invoke = async (tool) => {
+      if (tool !== TOOLS.chart)
+        return completed(example(tool, tool === TOOLS.positions ? 'all' : 'ltc').data)
       if (++calls === 1) return older
       return completed({ ...original, points: [{ time: '2026-09-25T00:00:00Z', price: '222' }] })
     }
     const coin = new CoinModel(fake.host, () => NOW, new PnlModel(fake.host, () => NOW))
     coin.select('LTC')
-    coin.show(CHART_RANGES[2])
-    coin.show(CHART_RANGES[0])
-    coin.show(CHART_RANGES[2])
+    coin.pnl.select(PERIODS[5], false)
+    coin.recall()
+    void coin.refresh()
+    coin.pnl.select(PERIODS[0], false)
+    coin.recall()
+    void coin.refresh()
+    coin.pnl.select(PERIODS[5], false)
+    coin.recall()
+    void coin.refresh()
     await settled()
     expect(valueOf(coin.chart.value)!.points[0]!.price).toBe('222')
     finish(completed({ ...original, points: [{ time: '2026-09-25T00:00:00Z', price: '111' }] }))
@@ -604,7 +635,9 @@ describe('reads that overlap', () => {
     fake.host.invoke = () => older
     const coin = new CoinModel(fake.host, () => NOW, new PnlModel(fake.host, () => NOW))
     coin.select('LTC')
-    coin.show(CHART_RANGES[2])
+    coin.pnl.select(PERIODS[5], false)
+    coin.recall()
+    void coin.refresh()
     coin.forget()
     coin.recall()
     finish(completed(original))
@@ -765,7 +798,9 @@ describe('reads that overlap', () => {
     coin.select('LTC')
     await coin.refresh()
     const open = holding(fake.host, (tool, args) => tool === TOOLS.chart && !args.unit)
-    coin.show(CHART_RANGES[2]) // held: in the strategy coin
+    coin.pnl.select(PERIODS[5], false)
+    coin.recall()
+    void coin.refresh() // held: in the strategy coin
     pnl.unit.value = 'USD'
     coin.recall()
     await coin.refresh()
@@ -802,7 +837,10 @@ describe('the plugin reopened', () => {
     trading.start()
     expect(trading.portfolio.overview.value.kind).toBe('ready')
     await settled()
-    expect(fake.calls.length - before).toBe(3)
+    expect(fake.calls.slice(before)).toEqual([
+      { tool: TOOLS.portfolio, args: { include_changes: false } },
+      { tool: TOOLS.history, args: { range: { period: '30d' }, step: '1d' } },
+    ])
     trading.close()
   })
 

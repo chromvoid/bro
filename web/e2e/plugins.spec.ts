@@ -17,25 +17,26 @@ test('the trading module shows the portfolio and moves between its screens', asy
   await expect(page.getByTestId('portfolio')).toContainText(`2${NB}520,5${NB}$`)
   await expect(page.getByTestId('portfolio')).toContainText(`+20,5${NB}$`)
   await expect(page.getByTestId('portfolio')).toContainText(`+1,37${NB}%`)
-  await expect(page.getByTestId('trading-result')).toContainText('Итог торговли')
+  await expect(page.getByTestId('portfolio-change')).toContainText('Изменение без движения средств')
   await expect(page.getByTestId('balances')).toContainText('BTC')
   await expect(page.getByRole('img', { name: 'История стоимости' })).toBeVisible()
   // The caveat sits under «О данных» since the palette round of 8 October.
   await page.locator('summary', { hasText: 'О данных' }).click()
   await expect(page.getByText('стоимость восстановлена по сделкам')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Ордера', exact: true }).click()
+  await page.getByRole('button', { name: 'Сделки', exact: true }).click()
+  await page.getByRole('radio', { name: 'Открытые ордера', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/plugins/${INSTALLATION}/orders$`))
   await expect(page.getByTestId('open-orders')).toContainText('BTCUSDT')
   // Orders and trades share a tab.
   await page.getByRole('radio', { name: 'Сделки', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/plugins/${INSTALLATION}/trades$`))
-  await expect(page.getByRole('button', { name: 'Ордера', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Сделки', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   )
   await expect(page.getByTestId('freshness')).toContainText('данные на')
-  await page.getByRole('button', { name: 'Позиции', exact: true }).click()
+  await page.getByRole('button', { name: 'Результат', exact: true }).click()
   await expect(page.getByTestId('positions')).toContainText('GRAM')
   await expect(page.getByTestId('results-by-coin')).toContainText('LTC')
   // A coin opens its own page, which is an address too.
@@ -46,10 +47,10 @@ test('the trading module shows the portfolio and moves between its screens', asy
   await expect(page.getByRole('img', { name: 'Цена и сделки' })).toBeVisible()
   await expect(page.getByTestId('price-chart')).toContainText('вход')
   await expect(page.getByRole('img', { name: 'Реализовано по месяцам' })).toBeVisible()
-  await page.getByRole('button', { name: 'Позиции', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Результат', exact: true }).first().click()
   await expect(page.getByTestId('months')).toBeVisible()
   await expect(page.getByTestId('positions')).toBeVisible()
-  await page.getByRole('button', { name: 'Деньги', exact: true }).click()
+  await page.getByRole('button', { name: 'Движение средств', exact: true }).click()
   await expect(page.getByTestId('cashflow')).toContainText('Депозит')
   // Screens are addresses: a reload stays where it was.
   await page.reload()
@@ -59,13 +60,13 @@ test('the trading module shows the portfolio and moves between its screens', asy
 test('results are counted in BTC and BTC becomes the strategy coin', async ({ page }) => {
   const trading = await fakeTrading(page)
   await page.goto(screen('pnl'))
+  await page.getByTestId('count-settings').locator('summary').click()
   const unit = page.getByTestId('unit-menu')
   await expect(unit).toHaveText('В USD')
   await unit.click()
   await page.getByRole('menuitemradio', { name: 'BTC' }).click()
   await expect(page.getByTestId('pnl-totals')).toContainText(`${NB}BTC`)
-  await unit.click()
-  await page.getByRole('menuitem', { name: 'Считать в BTC по умолчанию' }).click()
+  await page.getByRole('button', { name: 'Сохранить BTC по умолчанию' }).click()
   await unit.click()
   await expect(page.getByRole('menuitemradio', { name: 'BTC' })).toContainText('★')
   await page.keyboard.press('Escape')
@@ -76,18 +77,19 @@ test('results are counted in BTC and BTC becomes the strategy coin', async ({ pa
 test('the owner chooses which purchases a sale closes', async ({ page }) => {
   const trading = await fakeTrading(page)
   await page.goto(`${screen('position')}?coin=LTC`)
-  await expect(page.getByTestId('pnl')).toContainText('Итог по монете')
+  await expect(page.getByTestId('pnl')).toContainText('Итог за всё время')
   await expect(page.getByTestId('pnl')).toContainText('Реализовано в текущем цикле')
+  await page.getByTestId('count-settings').locator('summary').click()
   const method = page.getByTestId('method-menu')
-  await expect(method).toHaveText('Закрывает последние')
+  await expect(method).toHaveText('Сначала новые покупки')
   await method.click()
   await expect(page.getByRole('menuitemradio', { name: /последние покупки/ })).toHaveAttribute(
     'aria-checked',
     'true',
   )
   await page.getByRole('menuitemradio', { name: /самые старые покупки/ }).click()
-  await expect(method).toHaveText('Закрывает старые')
-  // The numbers change at once; the write goes out after the host journals it.
+  await expect(method).toHaveText('Сначала старые покупки')
+  await page.getByRole('button', { name: 'Сохранить метод по умолчанию' }).click()
   await expect
     .poll(() =>
       trading.invocations
@@ -101,12 +103,13 @@ test('the owner marks the core of a position', async ({ page }) => {
   const trading = await fakeTrading(page)
   await page.goto(`${screen('position')}?coin=LTC`)
   const core = page.getByTestId('core')
+  await core.locator('summary').click()
   await expect(core).toContainText('Основа не отмечена')
   await core.getByRole('button', { name: 'Отметить основу' }).click()
   await core.getByLabel('Сколько LTC в основе').fill('1500')
   await core.getByLabel('С какой даты').fill('2025-11-19')
   await core.getByRole('button', { name: 'Сохранить' }).click()
-  await expect(core).toContainText('Основа позиции')
+  await expect(core).toContainText('Долгосрочная часть')
   await expect(core).toContainText(`1${NB}500 LTC с 19.11.2025`)
   await expect(core).toContainText('Вход основы')
   const sent = trading.invocations.filter((call) => call.tool === 'positions.core')
@@ -142,10 +145,10 @@ test('a refill with a lost response is checked before anything is sent again', a
   await page.goto(screen('sync'))
   await expect(page.getByTestId('sync-status')).toContainText('Подключено')
   trading.loseNextRefill()
-  await page.getByRole('button', { name: 'Догрузить историю' }).click()
+  await page.getByRole('button', { name: 'Повторно загрузить историю' }).click()
   const refill = page.getByTestId('refill')
   await expect(refill).toContainText('Исход запроса неизвестен. Сначала проверьте результат.')
-  await expect(page.getByRole('button', { name: 'Догрузить историю' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Повторно загрузить историю' })).toBeDisabled()
   await refill.getByRole('button', { name: 'Проверить результат' }).click()
   await expect(refill).toContainText('История догружена.')
   const sent = trading.invocations.filter((call) => call.tool === 'sync.refill')

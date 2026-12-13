@@ -5,6 +5,7 @@ import { amount, dateTime } from '../format'
 import { orderStatusLabel, orderTypeLabel, t } from '../labels'
 import SideBadge from './SideBadge.vue'
 
+const emit = defineEmits<{ fills: [] }>()
 const props = defineProps<{ order: Order }>()
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const filled = (value: string | null | undefined) => !!value && /[1-9]/.test(value)
@@ -55,6 +56,14 @@ const tone = computed(() => {
         <span class="text-muted-foreground font-normal">· {{ orderTypeLabel(order.type) }}</span>
       </p>
       <p class="text-muted-foreground text-xs tabular-nums">{{ detail }}</p>
+      <button
+        v-if="filled(order.filled_qty)"
+        type="button"
+        class="text-primary py-1 text-sm"
+        @click="emit('fills')"
+      >
+        {{ t('order_fills') }}
+      </button>
     </div>
     <div class="shrink-0 text-right">
       <p :class="['text-sm', tone]">{{ orderStatusLabel(order.status) }}</p>

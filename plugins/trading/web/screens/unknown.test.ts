@@ -2,8 +2,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, ref, type Component } from 'vue'
+import { i18n } from '@/i18n'
 import type { PluginHost } from '@/plugins/api'
-import { PortfolioOverview, PositionChart, PositionSummary, PositionsList } from '../contracts'
+import {
+  PortfolioHistory,
+  PortfolioOverview,
+  PositionChart,
+  PositionSummary,
+  PositionsList,
+} from '../contracts'
 import { Trading, type ReadModel } from '../model'
 import CoinScreen from './CoinScreen.vue'
 import PnlScreen from './PnlScreen.vue'
@@ -69,6 +76,7 @@ function screen(component: Component, prepare: (trading: Trading) => void) {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp(component, { host, trading })
+  app.use(i18n)
   app.config.warnHandler = (message) => {
     // ReadStatus renders no wrapper when a successful read has no warning.
     if (!message.startsWith('Extraneous non-props attributes (class)')) throw new Error(message)
@@ -105,22 +113,22 @@ describe('unknown position results', () => {
     )
   })
 
-  it('does not draw unknown portfolio results as a zero share', () => {
+  it('does not present a gross change as a result without transfers', () => {
     const root = screen(PortfolioScreen, (trading) => {
       trading.portfolio.overview.value = ready(
         PortfolioOverview.parse(example('portfolio.get', 'overview')),
       )
-      trading.portfolio.result.value = ready(
-        PositionsList.parse({
-          ...unknown,
-          totals: { ...unknown.totals, realized: '500' },
+      trading.portfolio.history.value = ready(
+        PortfolioHistory.parse({
+          ...example('portfolio.history', 'week'),
+          change: { usd_delta: '500', net_flow_usd: null, market_usd: null, market_pct: null },
         }),
       )
     })
-    const card = root.querySelector('[data-testid=trading-result]')!
-    expect(card.textContent).toContain('не определено')
-    expect(card.textContent).toContain('отменённая P2P-сделка')
-    expect(card.querySelector('svg[role=img]')).toBeNull()
+    expect(root.querySelector('[data-testid=portfolio-change]')!.textContent).toContain(
+      'не определено',
+    )
+    expect(root.textContent).toContain('Известно только общее изменение стоимости')
   })
 
   it('shows an uncertain core without claiming a known allocation of lots', () => {

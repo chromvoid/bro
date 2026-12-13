@@ -52,6 +52,9 @@ export const Freshness = z.looseObject({
   last_reconcile_at: maybe,
   history_complete: z.boolean().default(false),
   coverage_from: maybe,
+  prices_at: maybe,
+  executions_at: maybe,
+  missing_quotes: z.number().optional(),
 })
 export type Freshness = z.infer<typeof Freshness>
 
@@ -74,6 +77,7 @@ export const Balance = z.looseObject({
   accounts: z.looseObject({ unified: maybe, funding: maybe, earn: maybe }).nullish(),
   price_usd: maybe,
   share_pct: maybe,
+  market_day_change_pct: maybe,
   day: z.looseObject({ quantity_delta: maybe, usd_delta: maybe, pct: maybe }).default({}),
 })
 export type Balance = z.infer<typeof Balance>
@@ -88,6 +92,7 @@ export const EarnPosition = z.looseObject({
 })
 
 export const PortfolioOverview = z.looseObject({
+  unpriced_count: z.number().optional(),
   total_usd: maybe,
   change: z
     .looseObject({ day: Change.nullish(), week: Change.nullish(), month: Change.nullish() })
@@ -100,6 +105,7 @@ export const PortfolioOverview = z.looseObject({
 export type PortfolioOverview = z.infer<typeof PortfolioOverview>
 
 export const PortfolioHistory = z.looseObject({
+  change: Change.nullish(),
   /** `flow_usd`: money moved in (positive) or out since the previous point, which the change includes. */
   points: z
     .array(
@@ -109,6 +115,7 @@ export const PortfolioHistory = z.looseObject({
         flow_usd: maybe,
         /** Worked back from the trade history where no snapshot was taken. */
         rebuilt: z.boolean().default(false),
+        partial: z.boolean().default(false),
       }),
     )
     .default([]),
@@ -341,6 +348,9 @@ export const PositionSummary = PositionItem.extend({
   lot_method: z.string().default('lifo'),
   as_of: maybe,
   open_cost: maybe,
+  recent_results: z
+    .array(z.looseObject({ time: text, kind: z.enum(['realized', 'income']), amount }))
+    .default([]),
   opening: z.looseObject({ qty: text, at: text }).nullish(),
   away_qty: z.string().default('0'),
   short_qty: z.string().default('0'),

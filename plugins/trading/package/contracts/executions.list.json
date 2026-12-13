@@ -1,6 +1,6 @@
 {
  "id": "executions.list",
- "version": "1.0.0",
+ "version": "1.1.0",
  "description": "Спотовые сделки (исполнения) с ценой, объёмом и комиссией.",
  "when_to_use": "Вопросы о конкретных сделках, объёмах и комиссиях.",
  "when_not_to_use": "Сводный PnL по паре (position.summary).",
@@ -71,6 +71,11 @@
    "cursor": {
     "type": "string",
     "pattern": "^[A-Za-z0-9_-]{1,200}$"
+   },
+   "coin": {
+    "type": "string",
+    "pattern": "^[A-Z0-9]{1,20}$",
+    "description": "Монета с любой стороны пары, включая её прежние обозначения."
    }
   },
   "required": []

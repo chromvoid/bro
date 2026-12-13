@@ -50,7 +50,18 @@ const coin = (value: string | null | undefined, name: string | null | undefined)
               class="flex items-start gap-3 px-4 py-3"
             >
               <SideBadge :side="trade.side" class="mt-0.5" />
-              <div class="min-w-0 flex-1">
+              <button
+                type="button"
+                class="min-w-0 flex-1 text-left"
+                :disabled="!trade.base_coin"
+                @click="
+                  trade.base_coin &&
+                  host.navigate({
+                    name: 'position',
+                    ids: { coin: trade.base_coin, from: 'trades' },
+                  })
+                "
+              >
                 <p class="font-medium tabular-nums">
                   {{ coin(trade.qty, trade.base_coin) }}
                   <span class="text-muted-foreground font-normal">
@@ -67,7 +78,7 @@ const coin = (value: string | null | undefined, name: string | null | undefined)
                     )
                   }}
                 </p>
-              </div>
+              </button>
               <div class="shrink-0 text-right">
                 <p class="text-sm">{{ trade.symbol }}</p>
                 <p class="text-muted-foreground text-xs tabular-nums">

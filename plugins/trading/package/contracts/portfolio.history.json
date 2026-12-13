@@ -1,9 +1,9 @@
 {
  "id": "portfolio.history",
- "version": "1.2.0",
+ "version": "1.3.0",
  "description": "История суммарной стоимости спотового портфеля в USD с шагом час, день или неделя. У каждой точки после первой — чистый ввод-вывод средств с предыдущей (flow_usd). Для шагов в день и в неделю интервал без снимка (до начала снимков или в промежутке между ними) показывает стоимость, восстановленную по сделкам, движениям средств и дневным ценам на его конец (rebuilt: true); earliest_available — самое раннее время со стоимостью, снимком или восстановленной.",
  "when_to_use": "Графики и вопросы о том, как менялась стоимость портфеля за период.",
- "when_not_to_use": "Текущие балансы (portfolio.get). История начинается с момента подключения ключа.",
+ "when_not_to_use": "Текущие балансы (portfolio.get).",
  "input_schema": {
   "type": "object",
   "additionalProperties": false,
@@ -136,6 +136,10 @@
          "usd_value"
         ]
        }
+      },
+      "partial": {
+       "type": "boolean",
+       "description": "Есть монеты без оценки."
       }
      },
      "required": [
@@ -213,6 +217,60 @@
       "maxLength": 40
      }
     }
+   },
+   "change": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "additionalProperties": false,
+    "required": [
+     "usd_delta",
+     "pct",
+     "net_flow_usd",
+     "market_usd",
+     "market_pct"
+    ],
+    "properties": {
+     "usd_delta": {
+      "type": "string",
+      "format": "decimal",
+      "maxLength": 64
+     },
+     "pct": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "decimal",
+      "maxLength": 64
+     },
+     "net_flow_usd": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "decimal",
+      "maxLength": 64
+     },
+     "market_usd": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "decimal",
+      "maxLength": 64
+     },
+     "market_pct": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "decimal",
+      "maxLength": 64
+     }
+    },
+    "description": "Изменение между первой и последней точками графика. Нет сравнимых оценок — null. При неизвестном движении средств известна только общая разница."
    }
   },
   "required": [

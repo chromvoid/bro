@@ -24,7 +24,7 @@ const state = computed(() => {
       value.connection_state === 'active' ? '' : ` · ${connectionLabel(value.connection_state)}`
     return { tone: 'stale', text: `${t('fresh_stale', at)}${trouble}` }
   }
-  return props.live
+  return props.live && value.stream === 'live'
     ? { tone: 'live', text: t('fresh_live', at) }
     : { tone: 'idle', text: t('fresh_at', at) }
 })

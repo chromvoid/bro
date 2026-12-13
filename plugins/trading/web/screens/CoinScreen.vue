@@ -8,7 +8,7 @@ import SignedBars from '../charts/SignedBars.vue'
 import { axis } from '../charts/geometry'
 import { amount, date, dateTime, inUnit, month, percent, price } from '../format'
 import { errorText, t } from '../labels'
-import { CHART_RANGES, valueOf, type Trading } from '../model'
+import { PERIODS, valueOf, type Trading } from '../model'
 import Chips from '../parts/Chips.vue'
 import CalculationIssues from '../parts/CalculationIssues.vue'
 import CoreEditor from '../parts/CoreEditor.vue'
@@ -92,9 +92,14 @@ const partial = computed(
   () => core.value?.qty != null && Number(core.value.qty) < Number(core.value.asked),
 )
 const editingCore = ref(false)
+// Saving invalidates the summary and remounts the disclosure for the same coin.
+const coreOpen = ref<boolean>()
 watch(
   () => model.coin.value,
-  () => (editingCore.value = false),
+  () => {
+    editingCore.value = false
+    coreOpen.value = undefined
+  },
 )
 const saveCore = async (qty: string | null, since: string | null = null) => {
   if (summary.value && (await pnl.setCore(summary.value.coin, qty, since)))
@@ -146,14 +151,19 @@ const months = computed(() =>
   })),
 )
 const refresh = () => void model.refresh()
-const back = () => props.host.navigate({ name: 'pnl', ids: {} })
+const origin = computed(() => {
+  const from = props.host.route?.value.ids.from
+  return from === 'home' || from === 'trades' || from === 'cashflow' ? from : 'pnl'
+})
+const back = () => props.host.navigate({ name: origin.value, ids: {} })
+const links = ['trades', 'orders', 'cashflow'] as const
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <Button variant="ghost" size="sm" class="-ms-2" @click="back">
-        <ChevronLeft class="size-4" />{{ t('back_positions') }}
+        <ChevronLeft class="size-4" />{{ t(origin === 'home' ? 'tab_portfolio' : `tab_${origin}`) }}
       </Button>
       <CountSettings :model="pnl" :units="units" />
     </div>
@@ -169,7 +179,7 @@ const back = () => props.host.navigate({ name: 'pnl', ids: {} })
             {{ summary.coin }}
           </h2>
           <p class="text-muted-foreground text-sm tabular-nums">
-            {{ t('held') }}: {{ amount(summary.open_qty) }} {{ summary.coin }} ·
+            {{ t('held') }}: {{ amount(summary.held_qty ?? summary.open_qty) }} {{ summary.coin }} ·
             {{ money(summary.value) }}
           </p>
           <p v-if="against" class="text-muted-foreground text-sm">
@@ -184,12 +194,27 @@ const back = () => props.host.navigate({ name: 'pnl', ids: {} })
           </p>
         </div>
         <div class="text-right">
-          <p class="text-muted-foreground text-sm">{{ t('coin_result') }}</p>
-          <p :class="['text-2xl font-semibold tabular-nums', tone(summary.result)]">
-            {{ result(summary.result) }}
+          <p class="text-muted-foreground text-sm">{{ t('unrealized') }}</p>
+          <p :class="['text-2xl font-semibold tabular-nums', tone(summary.unrealized)]">
+            {{ result(summary.unrealized, summary.unrealized_pct) }}
           </p>
         </div>
       </header>
+      <dl class="bg-card grid gap-2 rounded-3xl border p-4 sm:grid-cols-3 md:col-span-2">
+        <Line :label="t('mark_price')" :value="cost(summary.mark)" />
+        <Line :label="t('avg_entry')" :value="cost(summary.avg_entry)" />
+        <Line :label="t('break_even')" :value="breakEven" />
+      </dl>
+      <nav class="flex flex-wrap gap-2 md:col-span-2" :aria-label="summary.coin">
+        <Button
+          v-for="link in links"
+          :key="link"
+          variant="outline"
+          size="sm"
+          @click="host.navigate({ name: link, ids: { coin: summary.coin } })"
+          >{{ link === 'orders' ? t('open_orders') : t(`tab_${link}`) }}</Button
+        >
+      </nav>
 
       <section
         class="bg-card space-y-3 rounded-3xl border p-5 md:col-span-2"
@@ -198,11 +223,11 @@ const back = () => props.host.navigate({ name: 'pnl', ids: {} })
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-semibold">{{ t('price_chart') }}</h3>
           <Chips
-            :values="CHART_RANGES"
-            :selected="model.range.value"
+            :values="PERIODS"
+            :selected="pnl.period.value"
             :label="(range) => t(range.label)"
             :name="t('price_chart')"
-            @select="(range) => model.show(range)"
+            @select="(period) => trading.selectPeriod(period)"
           />
         </div>
         <p v-if="unit === summary.coin" class="text-muted-foreground text-sm">
@@ -245,49 +270,62 @@ const back = () => props.host.navigate({ name: 'pnl', ids: {} })
       </section>
 
       <section class="bg-card space-y-3 rounded-3xl border p-5">
-        <div>
-          <p class="text-muted-foreground text-sm">{{ t('avg_entry') }}</p>
-          <p class="text-3xl font-semibold tracking-tight tabular-nums">
-            {{ cost(summary.avg_entry) }}
-          </p>
-          <p class="text-muted-foreground text-sm">{{ t('avg_entry_hint') }}</p>
-        </div>
+        <h3 class="font-semibold">{{ t(pnl.period.value.label) }}</h3>
         <dl class="divide-y">
-          <Line :label="t('mark_price')" :value="cost(summary.mark)" />
-          <Line :label="t('break_even')" :value="breakEven" />
-          <p
-            v-if="summary.cycle_started_at && summary.break_even"
-            class="text-muted-foreground pb-1 text-xs"
-          >
-            {{ t('break_even_since', dateTime(summary.cycle_started_at, zone)) }}
-          </p>
+          <Line :label="t('realized_range')" :value="result(summary.realized_in_range)" />
+          <Line :label="t('income_range')" :value="result(summary.income_in_range)" />
+        </dl>
+      </section>
+      <section class="bg-card space-y-3 rounded-3xl border p-5">
+        <h3 class="font-semibold">{{ t('coin_result') }}</h3>
+        <p :class="['text-2xl font-semibold tabular-nums', tone(summary.result)]">
+          {{ result(summary.result) }}
+        </p>
+        <dl class="divide-y">
+          <Line :label="t('realized')" :value="result(summary.realized)" />
+          <Line :label="t('unrealized')" :value="result(summary.unrealized)" />
+          <Line :label="t('income')" :value="result(summary.income)" />
+        </dl>
+        <p class="text-muted-foreground text-xs">{{ t('result_hint') }}</p>
+      </section>
+      <details class="bg-card space-y-2 rounded-3xl border p-5 md:col-span-2">
+        <summary class="cursor-pointer font-medium">{{ t('calc_details') }}</summary>
+        <p class="text-muted-foreground text-sm">{{ t('avg_entry_hint') }}</p>
+        <dl class="divide-y">
+          <Line :label="t('position_value')" :value="money(summary.value)" />
+          <Line :label="t('open_cost')" :value="money(summary.open_cost)" />
+          <Line :label="t('fees')" :value="money(summary.fees)" />
+          <Line :label="t('avg_buy')" :value="cost(summary.avg_buy)" />
           <Line
             v-if="summary.realized_in_cycle != null"
             :label="t('realized_cycle')"
             :value="result(summary.realized_in_cycle)"
           />
-          <Line :label="t('avg_buy')" :value="cost(summary.avg_buy)" />
         </dl>
-      </section>
-
-      <section class="bg-card space-y-3 rounded-3xl border p-5">
-        <p class="text-muted-foreground text-sm">{{ t('unrealized') }}</p>
         <p
-          :class="['text-3xl font-semibold tracking-tight tabular-nums', tone(summary.unrealized)]"
+          v-if="summary.cycle_started_at && summary.break_even"
+          class="text-muted-foreground text-xs"
         >
-          {{ result(summary.unrealized, summary.unrealized_pct) }}
+          {{ t('break_even_since', dateTime(summary.cycle_started_at, zone)) }}
         </p>
-        <dl class="divide-y">
-          <Line :label="t('realized_range')" :value="result(summary.realized_in_range)" />
-          <Line :label="t('realized')" :value="result(summary.realized)" />
-          <Line
-            v-if="summary.income === null || nonZero(summary.income)"
-            :label="t('income')"
-            :value="result(summary.income)"
-          />
-          <Line :label="t('fees')" :value="money(summary.fees)" />
-        </dl>
-      </section>
+        <template v-if="summary.recent_results.length">
+          <h4 class="pt-2 text-sm font-medium">
+            {{ t('recent_results', t(pnl.period.value.label)) }}
+          </h4>
+          <dl class="divide-y">
+            <Line
+              v-for="(entry, index) in summary.recent_results"
+              :key="index"
+              :label="
+                dateTime(entry.time, zone) +
+                ' · ' +
+                t(entry.kind === 'income' ? 'income' : 'realized_event')
+              "
+              :value="result(entry.amount)"
+            />
+          </dl>
+        </template>
+      </details>
 
       <section
         v-if="months.length"
@@ -306,9 +344,14 @@ const back = () => props.host.navigate({ name: 'pnl', ids: {} })
         />
       </section>
 
-      <section class="bg-card space-y-2 rounded-3xl border p-5 md:col-span-2" data-testid="core">
+      <details
+        class="bg-card space-y-2 rounded-3xl border p-5 md:col-span-2"
+        data-testid="core"
+        :open="coreOpen ?? uncertainCore"
+        @toggle="coreOpen = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary class="cursor-pointer font-medium">{{ t('core_title') }}</summary>
         <template v-if="core">
-          <p class="font-medium">{{ t('core_title') }}</p>
           <dl class="divide-y">
             <Line
               :label="t('core_held')"
@@ -365,7 +408,7 @@ const back = () => props.host.navigate({ name: 'pnl', ids: {} })
             {{ t('core_remove') }}
           </Button>
         </div>
-      </section>
+      </details>
 
       <div class="text-muted-foreground space-y-1 text-sm md:col-span-2">
         <p v-if="summary.opening && nonZero(summary.opening.qty) && !negative(summary.opening.qty)">

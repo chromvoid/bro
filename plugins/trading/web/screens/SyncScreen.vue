@@ -12,6 +12,16 @@ const props = defineProps<{ host: PluginHost; trading: Trading }>()
 const model = props.trading.sync
 const status = computed(() => valueOf(model.status.value))
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const loading = computed(
+  () =>
+    status.value?.domains.filter((domain) => ['backfill', 'refill'].includes(domain.phase)) ?? [],
+)
+const progress = computed(() => {
+  const values = loading.value.map((domain) => domain.progress_pct)
+  return values.length && values.every((value) => value != null)
+    ? String(Math.min(...values.map(Number)))
+    : null
+})
 const refresh = () => void model.refresh()
 </script>
 
@@ -25,27 +35,49 @@ const refresh = () => void model.refresh()
           · {{ status.connection.api_key_hint }}</template
         >
       </p>
-      <p class="text-muted-foreground text-sm">{{ streamLabel(status.stream.state) }}</p>
+      <p v-if="loading.length" role="status" class="text-warning text-sm">
+        {{ t('sync_loading') }} <template v-if="progress">{{ percent(progress, false) }}</template>
+      </p>
+      <p
+        v-else-if="status.domains.some((domain) => domain.phase === 'error')"
+        class="text-warning text-sm"
+      >
+        {{ t('sync_partial') }}
+      </p>
+      <p v-else-if="status.connection?.state === 'active'" class="text-muted-foreground text-sm">
+        {{ t(status.stream.state === 'live' ? 'sync_ok' : 'sync_poll') }}
+      </p>
+      <Button
+        v-if="status.connection?.state !== 'active'"
+        variant="outline"
+        size="sm"
+        @click="host.navigate({ name: 'connect', ids: {} })"
+        >{{ t('sync_action') }}</Button
+      >
     </div>
-    <ul v-if="status?.domains.length" class="bg-card divide-y rounded-3xl border">
-      <li v-for="domain in status.domains" :key="domain.domain" class="space-y-0.5 px-4 py-3">
-        <p class="font-medium">
-          {{ domainLabel(domain.domain) }} · {{ phaseLabel(domain.phase) }}
-          <template v-if="domain.progress_pct">
-            · {{ percent(domain.progress_pct, false) }}</template
-          >
-        </p>
-        <p class="text-muted-foreground text-sm">
-          {{ t('watermark', dateTime(domain.watermark_at, zone)) }}
-        </p>
-        <p v-if="domain.last_error_code" class="text-destructive text-sm">
-          {{ errorText(pluginError(domain.last_error_code)) }}
-        </p>
-        <p v-if="domain.coverage_gap_before" class="text-muted-foreground text-sm">
-          {{ t('coverage_gap', dateTime(domain.coverage_gap_before, zone)) }}
-        </p>
-      </li>
-    </ul>
+    <details v-if="status?.domains.length" class="space-y-2">
+      <summary class="cursor-pointer text-sm">{{ t('details') }}</summary>
+      <p class="text-muted-foreground text-sm">{{ streamLabel(status.stream.state) }}</p>
+      <ul class="bg-card divide-y rounded-3xl border">
+        <li v-for="domain in status.domains" :key="domain.domain" class="space-y-0.5 px-4 py-3">
+          <p class="font-medium">
+            {{ domainLabel(domain.domain) }} · {{ phaseLabel(domain.phase) }}
+            <template v-if="domain.progress_pct">
+              · {{ percent(domain.progress_pct, false) }}</template
+            >
+          </p>
+          <p class="text-muted-foreground text-sm">
+            {{ t('watermark', dateTime(domain.watermark_at, zone)) }}
+          </p>
+          <p v-if="domain.last_error_code" class="text-destructive text-sm">
+            {{ errorText(pluginError(domain.last_error_code)) }}
+          </p>
+          <p v-if="domain.coverage_gap_before" class="text-muted-foreground text-sm">
+            {{ t('coverage_gap', dateTime(domain.coverage_gap_before, zone)) }}
+          </p>
+        </li>
+      </ul>
+    </details>
   </Section>
 
   <section class="bg-card space-y-3 rounded-3xl border p-5" data-testid="refill">

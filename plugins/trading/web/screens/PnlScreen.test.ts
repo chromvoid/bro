@@ -62,6 +62,7 @@ function screen(empty = false) {
     capabilities: ref({ tools: {}, configurationWritable: false }),
   } as unknown as PluginHost
   const trading = new Trading(host, () => Date.parse(original.freshness.as_of!))
+  trading.show('pnl')
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp(PnlScreen, { host, trading })
@@ -86,7 +87,9 @@ describe('PnL period on the screen', () => {
     const initialPositions = get('[data-testid="positions"]').textContent!.trim()
     const initialLifetime = get('[data-testid="pnl-lifetime"]').textContent!.trim()
     expect(get('[data-testid="pnl-period-result"]').textContent!.trim()).toBe(money('1520.4'))
-    expect(get('[data-testid="pnl-totals"]').textContent!.trim()).toContain('Реализовано за период')
+    expect(get('[data-testid="pnl-totals"]').textContent!.trim()).toContain(
+      'Закрытые сделки за период',
+    )
     expect(get('[data-testid="results-by-coin"]').textContent!.trim()).toContain(money('1520.4'))
     expect(get('[data-testid="results-by-coin"]').textContent!.trim()).not.toContain('GRAM')
     expect(get('[data-testid="pnl-current"]').textContent!.trim()).toContain(

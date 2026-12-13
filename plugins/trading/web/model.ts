@@ -177,8 +177,6 @@ const MONTH = PERIODS[2]
 export class PortfolioModel extends Model {
   readonly overview = shallowRef<ReadModel<PortfolioOverview>>(LOADING)
   readonly history = shallowRef<ReadModel<PortfolioHistory>>(LOADING)
-  /** The trading result in the owner's unit and method, for its card. */
-  readonly result = shallowRef<ReadModel<PositionsList>>(LOADING)
   readonly period = shallowRef<Period>(MONTH)
   private readonly histories = new Map<string, ReadModel<PortfolioHistory>>()
   private historyTicket = 0
@@ -193,7 +191,7 @@ export class PortfolioModel extends Model {
         const next = await read(
           this.host,
           TOOLS.portfolio,
-          {},
+          { include_changes: false },
           PortfolioOverview,
           this.overview.value,
           this.clock(),
@@ -203,27 +201,18 @@ export class PortfolioModel extends Model {
         if (current()) this.overview.value = next
       })(),
       this.loadHistory(),
-      (async () => {
-        const next = await read(
-          this.host,
-          TOOLS.positions,
-          {},
-          PositionsList,
-          this.result.value,
-          this.clock(),
-          () => false,
-          (value) => value.freshness,
-        )
-        if (current()) this.result.value = next
-      })(),
     ])
   }
 
-  select(period: Period): void {
+  select(period: Period, active = true): void {
     if (period === this.period.value) return
     this.period.value = period
     this.history.value = this.histories.get(period.key) ?? LOADING
-    void this.loadHistory()
+    if (active) void this.loadHistory()
+    else {
+      this.historyTicket++
+      this.invalidate()
+    }
   }
 
   /** The history of the chosen period; only the latest read of it is shown. */
@@ -320,9 +309,15 @@ export class Paged<P extends PageShape> extends Model {
       got = rest.value.items.length
       next = { ...next, value: this.append(next.value, rest.value) }
     }
-    if (!current()) return
+    if (!current() || JSON.stringify(args) !== JSON.stringify(this.args())) return
     this.page.value = next
     this.moreError.value = null
+  }
+
+  reset(): void {
+    this.page.value = LOADING
+    this.moreError.value = null
+    this.invalidate()
   }
 
   async more(): Promise<void> {
@@ -370,9 +365,10 @@ export class FlowsModel extends Model {
   readonly markError = shallowRef<{ id: string; error: PluginError } | null>(null)
   readonly canMark: ComputedRef<boolean>
 
-  constructor(host: PluginHost, clock: Clock) {
+  constructor(host: PluginHost, clock: Clock, filters: () => Record<string, unknown> = () => ({})) {
     super(host, clock)
     this.list = new Paged(host, clock, TOOLS.flows, FlowsPage, undefined, () => ({
+      ...filters(),
       ...this.filter.value.args,
     }))
     this.canMark = computed(() => TOOLS.mark in host.capabilities.value.tools)
@@ -420,25 +416,6 @@ export class FlowsModel extends Model {
     this.filter.value = filter
     this.list.page.value = LOADING
     void this.list.refresh()
-  }
-}
-
-export class OrdersModel extends Model {
-  readonly open: Paged<OrderPage>
-  readonly history: Paged<OrderPage>
-
-  constructor(host: PluginHost, clock: Clock) {
-    super(host, clock)
-    this.open = new Paged(host, clock, TOOLS.openOrders, OrderPage)
-    this.history = new Paged(host, clock, TOOLS.orderHistory, OrderPage)
-  }
-
-  freshness(): Freshness | null {
-    return this.open.freshness() ?? this.history.freshness()
-  }
-
-  protected async load(): Promise<void> {
-    await Promise.all([this.open.refresh(), this.history.refresh()])
   }
 }
 
@@ -523,12 +500,13 @@ export class PnlModel extends Model {
     remember(this.lists, key, positions)
   }
 
-  select(period: Period): void {
+  select(period: Period, active = true): void {
     if (period === this.period.value) return
     this.period.value = period
     this.recall()
     this.changed(false)
-    void this.refresh()
+    if (active) void this.refresh()
+    else this.invalidate()
   }
 
   /**
@@ -554,23 +532,24 @@ export class PnlModel extends Model {
     }
   }
 
-  /**
-   * Shows the book by `method` and, when the owner may, keeps it as theirs (here and in the chat);
-   * a failed save leaves the numbers shown by `method` and the error on the screen.
-   */
+  /** Previewing a lot method has the same scope as previewing a currency. */
   async useMethod(method: LotMethod): Promise<void> {
-    if (this.positions.value.kind === 'ready' && method === this.shownMethod()) return
-    if (this.saving.value) return
+    if (this.saving.value || method === this.shownMethod()) return
     this.method.value = method
     this.recall()
-    const saved =
-      this.canSetMethod.value && (await this.save(TOOLS.method, { method }, MethodResult))
-    if (saved) {
-      this.method.value = null // the owner's method now: what was read by the old one no longer holds
-      this.lists.clear()
-    }
-    this.changed(saved)
+    this.changed(false)
     await this.refresh()
+  }
+
+  async saveMethod(): Promise<void> {
+    const method = this.method.value
+    if (!method || !this.canSetMethod.value || this.saving.value) return
+    if (await this.save(TOOLS.method, { method }, MethodResult)) {
+      this.method.value = null
+      this.lists.clear()
+      this.changed(true)
+      await this.refresh()
+    }
   }
 
   /**
@@ -612,14 +591,6 @@ export class PnlModel extends Model {
   }
 }
 
-/** Ranges of a coin's price chart. */
-export const CHART_RANGES = [
-  { key: 'quarter', wire: '90d', label: 'period_quarter' },
-  { key: 'year', wire: '1y', label: 'period_year' },
-  { key: 'all', wire: 'all', label: 'period_all' },
-] as const
-export type ChartRange = (typeof CHART_RANGES)[number]
-
 /**
  * One coin's page: its position in the unit, method and period chosen for the list, and its price chart. What
  * was read for a coin and choice is shown at once when they come back, while it is read again.
@@ -628,7 +599,6 @@ export class CoinModel extends Model {
   readonly coin = ref<string | null>(null)
   readonly summary = shallowRef<ReadModel<PositionSummary>>(LOADING)
   readonly chart = shallowRef<ReadModel<PositionChart>>(LOADING)
-  readonly range = shallowRef<ChartRange>(CHART_RANGES[1])
   private readonly summaries = new Map<string, ReadModel<PositionSummary>>()
   private readonly charts = new Map<string, ReadModel<PositionChart>>()
   private chartTicket = 0
@@ -649,10 +619,9 @@ export class CoinModel extends Model {
     return JSON.stringify(this.pnl.args({ coin: this.coin.value }))
   }
 
-  /** A chart does not depend on the list's period: it has its own range. */
   private chartKey(): string {
     const { unit = null, method = null } = this.pnl.args()
-    return JSON.stringify([this.coin.value, unit, method, this.range.value.wire])
+    return JSON.stringify([this.coin.value, unit, method, this.pnl.period.value.wire])
   }
 
   /** Shows what was read for the coin and choices now made, if anything, until it is read again. */
@@ -674,14 +643,6 @@ export class CoinModel extends Model {
     this.coin.value = coin
     this.recall()
     this.invalidate()
-  }
-
-  /** Shows the price over `range`. */
-  show(range: ChartRange): void {
-    if (range === this.range.value) return
-    this.range.value = range
-    this.chart.value = this.charts.get(this.chartKey()) ?? LOADING
-    void this.loadChart(() => true)
   }
 
   /** In its own unit a coin's price is always one: there is no chart to read. */
@@ -727,7 +688,7 @@ export class CoinModel extends Model {
     const next = await read(
       this.host,
       TOOLS.chart,
-      { ...this.pnl.args({ coin }), range: { period: this.range.value.wire } },
+      this.pnl.args({ coin }),
       PositionChart,
       shown.kind === 'ready' && shown.value.coin === coin ? shown : LOADING,
       this.clock(),
@@ -978,6 +939,7 @@ function viewOf(
 export const SCREENS = [
   'portfolio',
   'orders',
+  'history',
   'trades',
   'pnl',
   'position',
@@ -988,14 +950,15 @@ export const SCREENS = [
 export type Screen = (typeof SCREENS)[number]
 
 /** The switcher's tabs; orders and trades share one, as do sync and connection (behind the settings icon). */
-export const TABS = ['portfolio', 'pnl', 'orders', 'cashflow'] as const
+export const TABS = ['portfolio', 'pnl', 'trades', 'cashflow'] as const
 export type Tab = (typeof TABS)[number] | 'settings'
 export const TAB_OF: Record<Screen, Tab> = {
   portfolio: 'portfolio',
   pnl: 'pnl',
   position: 'pnl',
-  orders: 'orders',
-  trades: 'orders',
+  orders: 'trades',
+  history: 'trades',
+  trades: 'trades',
   cashflow: 'cashflow',
   sync: 'settings',
   connect: 'settings',
@@ -1008,8 +971,8 @@ export const screenOf = (route: string): Screen =>
 
 const DOMAINS: Record<string, Screen[]> = {
   wallet: ['portfolio', 'pnl', 'position'],
-  executions: ['trades', 'pnl', 'position', 'orders', 'portfolio'],
-  orders: ['orders'],
+  executions: ['trades', 'pnl', 'position', 'orders', 'history', 'portfolio'],
+  orders: ['orders', 'history'],
   open_orders: ['orders'],
   deposits: ['cashflow'],
   internal_deposits: ['cashflow'],
@@ -1055,7 +1018,10 @@ export const RESOLVE_MS = 5000
 /** Everything the trading screens show for one host. */
 export class Trading {
   readonly portfolio: PortfolioModel
-  readonly orders: OrdersModel
+  readonly orders: Paged<OrderPage>
+  readonly orderHistory: Paged<OrderPage>
+  readonly filterCoin = ref('')
+  readonly filterOrder = ref('')
   readonly trades: Paged<ExecutionPage>
   readonly pnl: PnlModel
   readonly coin: CoinModel
@@ -1075,9 +1041,14 @@ export class Trading {
     clock: Clock = Date.now,
   ) {
     this.portfolio = new PortfolioModel(host, clock)
-    this.orders = new OrdersModel(host, clock)
-    this.trades = new Paged(host, clock, TOOLS.executions, ExecutionPage)
     this.pnl = new PnlModel(host, clock)
+    const coin = () => (this.filterCoin.value ? { coin: this.filterCoin.value } : {})
+    const history = () => ({ ...coin(), range: { period: this.pnl.period.value.wire } })
+    this.orders = new Paged(host, clock, TOOLS.openOrders, OrderPage, undefined, coin)
+    this.orderHistory = new Paged(host, clock, TOOLS.orderHistory, OrderPage, undefined, history)
+    this.trades = new Paged(host, clock, TOOLS.executions, ExecutionPage, undefined, () =>
+      this.filterOrder.value ? { order_id: this.filterOrder.value } : history(),
+    )
     this.coin = new CoinModel(host, clock, this.pnl)
     this.pnl.changed = (reset) => {
       if (reset) this.coin.forget()
@@ -1085,7 +1056,7 @@ export class Trading {
       this.coin.invalidate()
       if (this.current === 'position') void this.coin.refresh()
     }
-    this.cashflow = new FlowsModel(host, clock)
+    this.cashflow = new FlowsModel(host, clock, history)
     this.sync = new SyncModel(host, clock)
     this.connection = new ConnectionModel(host, clock, () => {
       for (const screen of SCREENS) if (screen !== 'connect') this.model(screen).invalidate()
@@ -1119,7 +1090,24 @@ export class Trading {
     )
   }
 
-  show(screen: Screen): void {
+  selectPeriod(period: Period): void {
+    if (period === this.pnl.period.value) return
+    this.portfolio.select(period, this.current === 'portfolio')
+    this.pnl.select(period, this.current === 'pnl')
+    for (const page of [this.orderHistory, this.trades, this.cashflow.list]) page.reset()
+    this.cashflow.invalidate()
+    if (['trades', 'history', 'cashflow'].includes(this.current)) this.refresh()
+  }
+
+  show(screen: Screen, coin = '', order = ''): void {
+    if (coin !== this.filterCoin.value || order !== this.filterOrder.value) {
+      this.filterCoin.value = coin
+      this.filterOrder.value = order
+      for (const page of [this.orders, this.orderHistory, this.trades, this.cashflow.list])
+        page.reset()
+      this.cashflow.invalidate()
+      this.cashflow.filter.value = FLOW_FILTERS[0]
+    }
     this.current = screen
     const model = this.model(screen)
     if (model.dirty) void model.refresh()
@@ -1155,6 +1143,7 @@ export class Trading {
     return {
       portfolio: this.portfolio,
       orders: this.orders,
+      history: this.orderHistory,
       trades: this.trades,
       pnl: this.pnl,
       position: this.coin,
