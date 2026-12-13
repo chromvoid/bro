@@ -13341,10 +13341,6 @@ object GeneratedStrings {
         val `upToDate`: LocalizedString get() = LocalizedString(
             key = StringKey("appUpdate.upToDate", "app_update_up_to_date", emptyList(), 1),
         )
-        fun `available`(`version`: String): LocalizedString = LocalizedString(
-            key = StringKey("appUpdate.available", "app_update_available", listOf("version"), 1),
-            arguments = listOf(`version`),
-        )
         val `install`: LocalizedString get() = LocalizedString(
             key = StringKey("appUpdate.install", "app_update_install", emptyList(), 1),
         )

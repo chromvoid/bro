@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -175,10 +176,9 @@ internal fun SettingsScreen(
 private fun UpdateSettings(updates: NativeUpdateController, onInstallPermission: () -> Unit) {
     val state by updates.state.collectAsStateWithLifecycle()
     val message = when (state.phase) {
-        NativeUpdatePhase.Idle -> null
+        NativeUpdatePhase.Idle, NativeUpdatePhase.Available -> null
         NativeUpdatePhase.Checking -> GeneratedStrings.AppUpdate.checking
         NativeUpdatePhase.UpToDate -> GeneratedStrings.AppUpdate.upToDate
-        NativeUpdatePhase.Available -> state.offer?.let { GeneratedStrings.AppUpdate.available(it.versionName) }
         NativeUpdatePhase.Downloading -> GeneratedStrings.AppUpdate.downloading((state.progress * 100).toInt().toString())
         NativeUpdatePhase.Verifying -> GeneratedStrings.AppUpdate.verifying
         NativeUpdatePhase.PermissionRequired -> GeneratedStrings.AppUpdate.Errors.blocked
@@ -197,23 +197,31 @@ private fun UpdateSettings(updates: NativeUpdateController, onInstallPermission:
         ProgressBar(progress = { state.progress },
             modifier = Modifier.fillMaxWidth().testTag("settings_update_progress"))
     }
-    if (state.phase == NativeUpdatePhase.Available) {
-        FilledTonalButton(onClick = updates::downloadAndInstall,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_update_install")) {
-            Text(localized(GeneratedStrings.AppUpdate.install))
-        }
-    }
     if (state.phase == NativeUpdatePhase.PermissionRequired) {
         FilledTonalButton(onClick = onInstallPermission,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_update_permission")) {
             Text(localized(GeneratedStrings.AppUpdate.permission))
         }
     }
-    val canCheck = state.phase in setOf(NativeUpdatePhase.Idle, NativeUpdatePhase.UpToDate,
-        NativeUpdatePhase.Available, NativeUpdatePhase.Installed, NativeUpdatePhase.Failed)
-    OutlinedButton(onClick = updates::check, enabled = canCheck,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_update_check")) {
-        Text(localized(GeneratedStrings.AppUpdate.check))
+    if (state.phase == NativeUpdatePhase.Available) {
+        Button(
+            onClick = updates::downloadAndInstall,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_update_install")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            Text(localized(GeneratedStrings.AppUpdate.install))
+        }
+    } else {
+        val canCheck = state.phase in setOf(NativeUpdatePhase.Idle, NativeUpdatePhase.UpToDate,
+            NativeUpdatePhase.Installed, NativeUpdatePhase.Failed)
+        OutlinedButton(onClick = updates::check, enabled = canCheck,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_update_check")) {
+            Text(localized(GeneratedStrings.AppUpdate.check))
+        }
     }
 }
 

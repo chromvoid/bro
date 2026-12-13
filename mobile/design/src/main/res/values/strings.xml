@@ -4331,7 +4331,6 @@
     <string name="app_update_check" formatted="false">"Проверить обновление"</string>
     <string name="app_update_checking" formatted="false">"Проверяю обновления…"</string>
     <string name="app_update_up_to_date" formatted="false">"Установлена последняя версия."</string>
-    <string name="app_update_available">"Вышла новая версия приложения Bro (%1$s)."</string>
     <string name="app_update_install" formatted="false">"Обновить"</string>
     <string name="app_update_downloading">"Скачиваю обновление… %1$s%%"</string>
     <string name="app_update_verifying" formatted="false">"Проверяю файл обновления…"</string>
