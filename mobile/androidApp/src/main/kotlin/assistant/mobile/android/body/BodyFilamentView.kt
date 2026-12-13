@@ -564,12 +564,14 @@ private class BodyFilamentBackend(
         scene.indirectLight = indirectLight
         val colors = listOf(bodyToken("body-light-key"), bodyToken("body-light-fill"), bodyToken("body-light-rim"))
         val intensities = listOf(65_000f, 16_250f, 42_650f)
+        // No light casts a shadow map. Even unwarped, fitted and offset twice along the normal, the
+        // key light's map darkened the shoulders and chest in large patches on a phone (2026-11-01);
+        // with it off the three lights and the sky still model the relief.
         colors.forEachIndexed { index, color ->
             val entity = EntityManager.get().create()
             lightEntities += entity
             LightManager.Builder(LightManager.Type.DIRECTIONAL).color(color[0], color[1], color[2])
-                .intensity(intensities[index]).direction(0f, -1f, -1f).castShadows(index == 0)
-                .apply { if (index == 0) shadowOptions(keyShadowOptions()) }
+                .intensity(intensities[index]).direction(0f, -1f, -1f).castShadows(false)
                 .build(engine, entity)
             scene.addEntity(entity)
         }
@@ -613,21 +615,6 @@ private class BodyFilamentBackend(
         BodyFilamentView.liveRenderers.decrementAndGet()
     }
 }
-
-/**
- * The 16-bit shadow map warped by LiSPSM left self-shadow acne as dark specks on the chest and
- * shoulders. One body needs no perspective warp: an unwarped map fitted to the orbit, with the
- * normal offset doubled, keeps contact shadows without acne. The Java bindings carry no
- * defaults, so every other field repeats Filament 1.78's native default.
- */
-private fun keyShadowOptions() = LightManager.ShadowOptions(
-    1024, 1, 0.125f, 0.25f, 0.5f,
-    0.001f, 2.0f, 12f, 1f, 100f,
-    false, false, 0.5f, 3.0f,
-    false, 8, 0.3f, false, 0f, -1f,
-    0f, 0f, 0f, 1f,
-    1f, 1f, 0f, 0f,
-)
 
 private fun checkMainThread() = check(Looper.myLooper() == Looper.getMainLooper()) { "Filament is confined to the Android main thread" }
 private fun directBuffer(bytes: ByteArray): ByteBuffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).apply { put(bytes); flip() }
