@@ -68,11 +68,14 @@ class AmbientHttpTest {
                     "/v1/me" -> respond(exchange, """{"id":"$user","device_id":"$device","session_expires_at":"$expiry"}""")
                     "/v1/ambient-audio" -> respond(exchange,
                         """{"accepted_formats":["ogg-opus","aac-adts","wav"],"limits":{"max_compressed_batch_bytes":262144,"max_batch_duration_ms":31000}}""")
-                    "/v1/ambient-audio/batches" -> {
+                    "/v1/ambient-audio/batches/local" -> {
                         assertEquals("POST", exchange.requestMethod)
                         assertEquals(batch.get().id, exchange.requestHeaders.getFirst("X-Audio-Batch-ID"))
-                        assertEquals(batch.get().sha256, exchange.requestHeaders.getFirst("X-Audio-SHA256"))
-                        assertArrayEquals(payload, exchange.requestBody.use { it.readBytes() })
+                        assertEquals(batch.get().transcriptHash, exchange.requestHeaders.getFirst("X-Audio-SHA256"))
+                        assertEquals("application/json", exchange.requestHeaders.getFirst("Content-Type"))
+                        val body = exchange.requestBody.use { it.readBytes() }.decodeToString()
+                        assertEquals("""{"text":"Проверка","frames":320,"format":"ogg-opus"}""", body)
+                        assertFalse(body.contains(batch.get().sha256))
                         respond(exchange, receipt(batch.get()))
                     }
                     else -> throw AssertionError("Unexpected new-server request ${exchange.requestURI}")
@@ -122,7 +125,7 @@ class AmbientHttpTest {
                     assertEquals(AmbientBinding(home, user, device, expiry), owner)
                     val directory = temporary.newFolder()
                     val queue = AmbientQueue(directory)
-                    val queued = queue.enqueueEncoded(owner, session, 7, "2026-10-06T12:00:00Z", 320, AmbientAudioFormat.OGG_OPUS, payload)
+                    val queued = queue.enqueueEncoded(owner, session, 7, "2026-10-06T12:00:00Z", 320, AmbientAudioFormat.OGG_OPUS, payload, "Проверка")
                     batch.set(queued)
                     val proofFile = java.io.File(temporary.newFolder(), "native-owner.json")
                     AmbientNativeOwnershipStore(proofFile).save(AmbientNativeOwnership(namespace, owner))
@@ -134,7 +137,7 @@ class AmbientHttpTest {
                     assertEquals(owner, client.verify().first)
                     client.readiness(owner, lease)
                     val reopened = AmbientQueue(directory)
-                    val confirmed = client.upload(reopened.list().single(), reopened.audioFile(queued), lease)
+                    val confirmed = client.syncTranscript(reopened.list().single(), lease)
                     assertEquals(listOf(queued), reopened.list())
                     assertArrayEquals(proof, proofFile.readBytes())
                     assertEquals(home, authority.origin)
@@ -142,9 +145,15 @@ class AmbientHttpTest {
                     assertEquals(home, sessions.lease()!!.namespace.origin)
                     assertTrue(sessions.isCurrent(lease))
                     assertTrue(reopened.acknowledge(confirmed.id, confirmed.sha256))
-                    assertTrue(AmbientQueue(directory).list().isEmpty())
+                    val archive = AmbientQueue(directory)
+                    assertTrue(archive.list().isEmpty())
+                    assertArrayEquals(payload, archive.localAudio(home, user, queued.id))
+                    assertNull(archive.localAudio(current, user, queued.id))
+                    assertNull(archive.localAudio(home, device, queued.id))
+                    archive.deleteLocal(home, user, queued.id)
+                    assertNull(archive.localAudio(home, user, queued.id))
                     assertEquals(listOf("/v1/me", "/v1/ambient-audio"), oldRequests)
-                    assertEquals(listOf("/v1/me", "/v1/ambient-audio", "/v1/ambient-audio/batches"), newRequests)
+                    assertEquals(listOf("/v1/me", "/v1/ambient-audio", "/v1/ambient-audio/batches/local"), newRequests)
                 } finally { nativeHttp.close() }
             }
         }
@@ -174,18 +183,18 @@ class AmbientHttpTest {
             val batch = original.enqueueEncoded(AmbientBinding(origin, user, device, expiry), session, 0,
                 "2026-10-06T12:00:00Z", 320, AmbientAudioFormat.OGG_OPUS, AmbientCodecFixtures.ogg())
             val port = NativeSessionFixture(origin)
-            assertThrows(IOException::class.java) { AmbientHttp(port) { true }.upload(batch, original.audioFile(batch), port.activeLease!!) }
+            assertThrows(IOException::class.java) { AmbientHttp(port) { true }.syncTranscript(batch, port.activeLease!!) }
             assertEquals(listOf(batch), original.list())
             // A new queue and new in-memory lease model restoring only durable bytes after process death.
             val restored = AmbientQueue(directory)
             val newPort = NativeSessionFixture(origin)
             assertEquals(listOf(batch), restored.list())
-            val receipt = AmbientHttp(newPort) { true }.upload(restored.list().single(), restored.audioFile(batch), newPort.activeLease!!)
+            val receipt = AmbientHttp(newPort) { true }.syncTranscript(restored.list().single(), newPort.activeLease!!)
             assertTrue(restored.acknowledge(receipt.id, receipt.sha256))
             assertFalse(restored.acknowledge(receipt.id, receipt.sha256))
             assertTrue(AmbientQueue(directory).list().isEmpty())
             assertEquals(2, attempts.get())
-            assertEquals(mapOf(batch.id to batch.sha256), archive.toMap())
+            assertEquals(mapOf(batch.id to batch.transcriptHash), archive.toMap())
             val request = URI("$origin/v1/ambient-audio/recordings").toURL().openConnection()
             request.setRequestProperty("Authorization", "Bearer ${newPort.activeLease!!.credential}")
             val archived = request.getInputStream().bufferedReader().use { it.readText() }
@@ -210,11 +219,11 @@ class AmbientHttpTest {
             port.set(native)
             val lease = native.activeLease!!
             assertEquals("not_authenticated", assertThrows(AmbientProblem::class.java) {
-                AmbientHttp(native) { true }.upload(queued, queue.audioFile(queued), lease)
+                AmbientHttp(native) { true }.syncTranscript(queued, lease)
             }.code)
             assertEquals(listOf(queued), queue.list())
             assertEquals("not_authenticated", assertThrows(AmbientProblem::class.java) {
-                AmbientHttp(native) { true }.upload(queued, queue.audioFile(queued), native.activeLease!!)
+                AmbientHttp(native) { true }.syncTranscript(queued, native.activeLease!!)
             }.code)
             assertEquals(listOf(queued), queue.list())
         }
@@ -231,7 +240,7 @@ class AmbientHttpTest {
             port.activeIdentity = port.activeIdentity!!.copy(sessionExpiresAt = "2020-01-01T00:00:00Z")
             val lease = port.activeLease!!
             assertEquals("not_authenticated", assertThrows(AmbientProblem::class.java) {
-                AmbientHttp(port) { true }.upload(queued, queue.audioFile(queued), lease)
+                AmbientHttp(port) { true }.syncTranscript(queued, lease)
             }.code)
             assertNull(port.activeLease)
             assertEquals(listOf(queued), AmbientQueue(queue.audioFile(queued).parentFile!!.parentFile!!).list())
@@ -257,9 +266,9 @@ class AmbientHttpTest {
                 "2019-12-31T12:00:00Z", 320, AmbientAudioFormat.OGG_OPUS, AmbientCodecFixtures.ogg())
             batch.set(queued)
             val port = NativeSessionFixture(origin)
-            val receipt = AmbientHttp(port) { true }.upload(queued, queue.audioFile(queued), port.activeLease!!)
+            val receipt = AmbientHttp(port) { true }.syncTranscript(queued, port.activeLease!!)
             assertEquals(queued.id, receipt.id)
-            assertEquals(queued.sha256, receipt.sha256)
+            assertEquals(queued.transcriptHash, receipt.sha256)
             assertEquals(listOf(queued), queue.list())
             assertTrue(queue.acknowledge(receipt.id, receipt.sha256))
             assertTrue(AmbientQueue(directory).list().isEmpty())
@@ -277,14 +286,14 @@ class AmbientHttpTest {
             val port = NativeSessionFixture(origin)
             port.activeIdentity = port.activeIdentity!!.copy(deviceId = "00000000-0000-4000-8000-000000000005")
             assertEquals("not_authenticated", assertThrows(AmbientProblem::class.java) {
-                AmbientHttp(port) { true }.upload(queued, queue.audioFile(queued), port.activeLease!!)
+                AmbientHttp(port) { true }.syncTranscript(queued, port.activeLease!!)
             }.code)
             assertEquals(listOf(queued), queue.list())
             assertEquals(0, requests.get())
         }
     }
 
-    private fun receipt(batch: QueuedBatch) = """{"id":"${batch.id}","sha256":"${batch.sha256}","stored":true,"format":"${batch.format.id}"}"""
+    private fun receipt(batch: QueuedBatch) = """{"id":"${batch.id}","sha256":"${batch.transcriptHash}","stored":true,"format":"${batch.format.id}"}"""
 
     private fun withServer(handler: (HttpExchange) -> Unit, block: (String) -> Unit) {
         val failure = AtomicReference<Throwable>()

@@ -1,6 +1,9 @@
 package assistant.mobile.core
 
 import assistant.mobile.core.dictation.DictationSession
+import assistant.mobile.core.dictation.DictationSessionFactory
+import assistant.mobile.core.dictation.DictationProblem
+import assistant.mobile.core.dictation.dictationServerProblem
 import assistant.mobile.core.dictation.DictationSessionListener
 import assistant.mobile.core.dictation.decodeDictationMessage
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +39,7 @@ class LiveConnection(
     private val sessions: SessionManager,
     private val sockets: LiveSocketFactory,
     private val random: () -> Double = { Random.nextDouble() },
-) {
+) : DictationSessionFactory {
     private var foreground = false
     private var closed = false
     private var lease: SessionLease? = null
@@ -70,7 +73,7 @@ class LiveConnection(
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    fun startDictation(listener: DictationSessionListener): DictationSession {
+    override fun startDictation(listener: DictationSessionListener): DictationSession {
         reconcile()
         check(!closed && lease != null) { "Live connection is not foreground and signed in" }
         check(active == null) { "A dictation is already active" }
@@ -127,7 +130,16 @@ class LiveConnection(
                     if (message.id != recording.id) return@dispatch
                     if (message.type == "dictation.ready") recording.ready = true
                     if (message.type == "dictation.final" || message.type == "dictation.error") active = null
-                    recording.listener.text(value)
+                    with(recording.listener) {
+                        when {
+                            message.type == "dictation.ready" && message.sampleRate == 16000 -> ready()
+                            message.type == "dictation.partial" && message.text != null -> partial(message.text)
+                            message.type == "dictation.final" -> completed(message.text.orEmpty())
+                            message.type == "dictation.error" -> failed(if (message.error == "empty_transcript")
+                                DictationProblem.NOT_RECOGNIZED else dictationServerProblem(message.error))
+                            else -> failed(DictationProblem.SERVER)
+                        }
+                    }
                 }
                 override fun closed() = dispatch { lost() }
                 override fun failed(status: Int?) = dispatch {
@@ -169,7 +181,7 @@ class LiveConnection(
     private fun interruptDictation() {
         val previous = active
         active = null
-        previous?.listener?.failed()
+        previous?.listener?.failed(DictationProblem.CONNECTION)
     }
 
     private inner class Recording(val id: String, val listener: DictationSessionListener) : DictationSession {

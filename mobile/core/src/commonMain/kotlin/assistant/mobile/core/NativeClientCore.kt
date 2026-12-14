@@ -52,7 +52,6 @@ class NativeClientCore(
     private val journal: JournalStore,
     private val engine: HttpClientEngine,
     data: NativeClientData,
-    liveSockets: LiveSocketFactory,
     clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     allowInsecureLoopback: Boolean = false,
     clearCachedAccount: suspend (AccountNamespace) -> Unit = {},
@@ -81,7 +80,6 @@ class NativeClientCore(
         },
     )
     val drafts = AccountDrafts(journal, sessions, clockMs)
-    val live = LiveConnection(lifetime, sessions, liveSockets)
     val events = AccountEvents(
         lifetime, sessions, http, JournalEventCursorStore(journal),
         object : AccountEventEffects {
@@ -122,12 +120,10 @@ class NativeClientCore(
     }
 
     fun setForeground(foreground: Boolean) {
-        live.setForeground(foreground)
         events.setForeground(foreground)
     }
 
     suspend fun close() {
-        live.close()
         events.close()
         lifetime.cancel()
         job.join()

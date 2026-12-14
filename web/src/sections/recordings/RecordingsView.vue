@@ -315,8 +315,11 @@ onBeforeUnmount(() => {
               :id="`recording-${fragment.id}`"
               class="space-y-4 border-b p-4 last:border-b-0"
             >
+              <p v-if="fragment.audio_on_device" class="text-sm">
+                {{ t('recordings.audioOnDevice') }}
+              </p>
               <RecordingPlayer
-                v-if="!unavailable(archive.detailError.value)"
+                v-else-if="!unavailable(archive.detailError.value)"
                 :key="`${owner}:${fragment.id}:${playerRevision}`"
                 :recording="fragment"
                 :owner="owner"
@@ -355,7 +358,9 @@ onBeforeUnmount(() => {
                 </p>
                 <Button
                   v-if="
-                    ['failed', 'empty'].includes(archive.transcript.value.status) && !confirmation
+                    !fragment.audio_on_device &&
+                    ['failed', 'empty'].includes(archive.transcript.value.status) &&
+                    !confirmation
                   "
                   variant="outline"
                   size="sm"
@@ -385,7 +390,9 @@ onBeforeUnmount(() => {
                   {{
                     t(
                       confirmation === 'delete'
-                        ? 'recordings.deleteConfirm'
+                        ? fragment.audio_on_device
+                          ? 'recordings.deleteTextConfirm'
+                          : 'recordings.deleteConfirm'
                         : archive.transcript.value?.retry_may_repeat
                           ? 'recordings.retryRepeatConfirm'
                           : 'recordings.retryConfirm',

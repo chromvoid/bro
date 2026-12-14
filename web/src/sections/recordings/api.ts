@@ -17,6 +17,7 @@ export const Recording = z.object({
   sequence: z.number().int().nonnegative(),
   sha256: z.string(),
   stored: z.literal(true),
+  audio_on_device: z.boolean().optional(),
   format: z.enum(['wav', 'ogg-opus', 'aac-adts']),
   bytes: z.number().int().nonnegative(),
   duration_ms: z.number().int().positive(),

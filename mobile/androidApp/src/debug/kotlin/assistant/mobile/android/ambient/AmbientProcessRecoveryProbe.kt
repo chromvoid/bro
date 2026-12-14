@@ -77,7 +77,7 @@ class AmbientProcessRecoveryProbe : Service() {
             val client = AmbientHttp(port) { true }
             if (phase == "uncertain") {
                 try {
-                    client.upload(batch, queue.audioFile(batch), lease)
+                    client.syncTranscript(batch, lease)
                     error("The fixture must lose the first admitted upload response")
                 } catch (failure: IOException) {
                     check(failure !is AmbientProblem) { "The synthetic upload must fail at the transport" }
@@ -85,7 +85,7 @@ class AmbientProcessRecoveryProbe : Service() {
                     evidence.put("phase", "uncertain").put("pending_count", queue.snapshot().count)
                 }
             } else {
-                val receipt = client.upload(batch, queue.audioFile(batch), lease)
+                val receipt = client.syncTranscript(batch, lease)
                 check(queue.acknowledge(receipt.id, receipt.sha256))
                 check(!queue.acknowledge(receipt.id, receipt.sha256))
                 evidence.put("phase", "acknowledged").put("pending_count", queue.snapshot().count)

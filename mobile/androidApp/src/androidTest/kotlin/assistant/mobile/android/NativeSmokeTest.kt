@@ -121,6 +121,7 @@ class NativeSmokeTest {
 
     @Test
     fun assistantDictationPermissionDenialNeverStartsCapture() {
+        installSpeechFixture()
         dictationAudio.preparation = DictationPreparationResult.Unavailable(DictationProblem.PERMISSION_DENIED)
         login()
         open(FamilyScreen.Assistant)
@@ -130,7 +131,8 @@ class NativeSmokeTest {
         assertEquals(1, dictationAudio.preparations.get())
         assertEquals(0, dictationAudio.starts.get())
         assertTrue(dictationAudio.releases.get() > 0)
-        assertEquals(1, server.requests.count { it.path == "/v1/me/speech/readiness?capability=asr" })
+        assertEquals(0, server.requests.count { it.path == "/v1/me/speech/readiness?capability=asr" })
+        assertEquals(0, server.requests.count { it.path.startsWith("/v1/live") })
         assertTrue(server.failures.isEmpty())
     }
 

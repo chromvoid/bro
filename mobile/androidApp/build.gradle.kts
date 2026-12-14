@@ -23,22 +23,10 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
-abstract class PrepareAmbientVad : Exec() {
-    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
-}
-
-abstract class PrepareAmbientVadFixture : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val fixtureFile: RegularFileProperty
-    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
-
-    @TaskAction
-    fun prepare() {
-        val directory = outputDirectory.get().asFile
-        check(directory.isDirectory || directory.mkdirs())
-        fixtureFile.get().asFile.copyTo(directory.resolve("ambient-vad-audio.json"), overwrite = true)
-    }
+abstract class BuildTinyAsr : Exec() {
+    @get:OutputDirectory abstract val models: DirectoryProperty
+    @get:OutputDirectory abstract val fixtures: DirectoryProperty
+    @get:OutputDirectory abstract val libraries: DirectoryProperty
 }
 
 abstract class PrepareBodyJniFixture : DefaultTask() {
@@ -63,27 +51,18 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 val repositoryRoot = rootProject.projectDir.resolve("..").canonicalFile
-val vadManifest = repositoryRoot.resolve("server/models/silero.json")
-val vadModel = JsonSlurper().parse(vadManifest) as Map<*, *>
-val vadModelFile = vadModel["file"] as String
-val vadModelHash = vadModel["sha256"] as String
-require(vadModelFile == "silero-v6.2.1.onnx" && vadModelHash.matches(Regex("[0-9a-f]{64}")))
-val vadAssets = layout.buildDirectory.dir("generated/ambientVadAssets")
-val prepareAmbientVad = tasks.register<PrepareAmbientVad>("prepareAmbientVad") {
-    inputs.files(repositoryRoot.resolve("shell/tools/prepare_vad.py"), vadManifest,
-        repositoryRoot.resolve("server/models/SILERO-LICENSE"),
-        repositoryRoot.resolve("shell/licenses/ONNXRUNTIME-LICENSE.txt"),
-        repositoryRoot.resolve("shell/licenses/ONNXRUNTIME-ThirdPartyNotices.txt"))
-    outputDirectory.set(vadAssets)
-    // The shared helper verifies cached bytes on every build; no model download exists in the app.
-    outputs.upToDateWhen { false }
-    commandLine("python3", repositoryRoot.resolve("shell/tools/prepare_vad.py").absolutePath,
-        "--output-dir", vadAssets.get().asFile.absolutePath)
+val buildTinyAsr = tasks.register<BuildTinyAsr>("buildTinyAsr") {
+    val projectRoot = rootProject.file("tinyasr")
+    inputs.dir(projectRoot)
+    inputs.file(repositoryRoot.resolve("server/models/SILERO-LICENSE"))
+    fixtures.set(layout.buildDirectory.dir("generated/tinyasr/fixtures"))
+    models.set(layout.buildDirectory.dir("generated/tinyasr/runtimeAssets"))
+    libraries.set(layout.buildDirectory.dir("generated/tinyasr/jni"))
+    val sdk = System.getenv("ANDROID_HOME") ?: "${System.getProperty("user.home")}/Library/Android/sdk"
+    commandLine("python3", projectRoot.resolve("build.py"), "$sdk/ndk/29.0.13846066",
+        layout.buildDirectory.dir("tinyasr").get().asFile, models.get().asFile, libraries.get().asFile, fixtures.get().asFile)
 }
-val prepareAmbientVadFixture = tasks.register<PrepareAmbientVadFixture>("prepareAmbientVadFixture") {
-    fixtureFile.set(repositoryRoot.resolve("contracts/ambient-vad-audio.json"))
-    outputDirectory.set(layout.buildDirectory.dir("generated/ambientVadTestAssets"))
-}
+val speechModel = JsonSlurper().parse(rootProject.file("tinyasr/model.json")) as Map<*, *>
 val prepareBodyJniFixture = tasks.register<PrepareBodyJniFixture>("prepareBodyJniFixture") {
     fixtureFiles.from(repositoryRoot.resolve("web/src/assets/body/male.glb"),
         repositoryRoot.resolve("web/src/assets/body/male-lookaround.glb"),
@@ -122,8 +101,10 @@ android {
         buildConfigField("String", "RELEASE_CERTIFICATE_SHA256", "\"$certificatePin\"")
         buildConfigField("boolean", "PLAY_STORE", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "AMBIENT_VAD_MODEL_FILE", "\"$vadModelFile\"")
-        buildConfigField("String", "AMBIENT_VAD_MODEL_SHA256", "\"$vadModelHash\"")
+        buildConfigField("String", "ASR_REVISION", "\"${speechModel["revision"]}\"")
+        buildConfigField("String", "ASR_SHA256", "\"${speechModel["sha256"]}\"")
+        buildConfigField("int", "ASR_BYTES", speechModel["bytes"].toString())
+        buildConfigField("int", "ASR_UNPACKED", speechModel["unpacked"].toString())
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -202,7 +183,6 @@ dependencies {
     implementation(libs.navigation3.ui)
     implementation(libs.serialization)
     implementation(libs.work)
-    implementation(libs.onnxruntime.android)
     // Keep the Maven module identities for locking; the upstream release names
     // omit the module's -android suffix. All three public API dependencies are explicit.
     implementation(libs.filament.android) { artifact { name = "filament"; type = "aar"; extension = "aar" } }
@@ -211,8 +191,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.ktor.client.mock)
-    // The same pinned graph and host JNI verify the real VAD before the emulator smoke.
-    testImplementation(libs.onnxruntime.desktop)
     androidTestCompileOnly(libs.errorprone.annotations)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.junit)
@@ -221,11 +199,9 @@ dependencies {
     debugImplementation(libs.compose.ui.test.manifest)
 }
 tasks.withType<Test>().configureEach {
-    dependsOn(prepareAmbientVad)
+    dependsOn(buildTinyAsr)
     systemProperty("assistant.whoop.frames", rootProject.file("../contracts/whoop-frames.json").absolutePath)
-    systemProperty("assistant.vad.model", vadAssets.get().file(vadModelFile).asFile.absolutePath)
-    systemProperty("assistant.vad.fixture", repositoryRoot.resolve("contracts/ambient-vad.json").absolutePath)
-    systemProperty("assistant.vad.audio", repositoryRoot.resolve("contracts/ambient-vad-audio.json").absolutePath)
+    systemProperty("assistant.asr.model", buildTinyAsr.get().fixtures.get().file("en-ru-uk.tzf.gz.bin").asFile.absolutePath)
     systemProperty("assistant.ring.manual.fixture", rootProject.file("../contracts/ring-manual-observations.json").absolutePath)
 }
 
@@ -384,8 +360,9 @@ androidComponents.onVariants { variant ->
         }
     variant.manifestPlaceholders.put("assistantPreviousHost", previous.map { it.second })
     variant.manifestPlaceholders.put("assistantPreviousOrigin", previous.map { it.first })
-    variant.sources.assets?.addGeneratedSourceDirectory(prepareAmbientVad) { it.outputDirectory }
-    variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(prepareAmbientVadFixture) { it.outputDirectory }
+    variant.sources.assets?.addGeneratedSourceDirectory(buildTinyAsr) { it.models }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(buildTinyAsr) { it.libraries }
+    variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(buildTinyAsr) { it.fixtures }
     variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(prepareBodyJniFixture) { it.outputDirectory }
     variant.sources.assets?.addGeneratedSourceDirectory(compileBodyMaterials, CompileBodyMaterials::outputDirectory)
     val verifyClasses = tasks.register<VerifyOwnAndroidClasses>(

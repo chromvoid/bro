@@ -56,7 +56,6 @@ internal fun SpeechSettingsScreen(
     onStopPreview: () -> Unit,
     previewPlaying: Boolean,
     previewProblem: LocalizedString? = null,
-    ambientControls: @Composable () -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -64,6 +63,8 @@ internal fun SpeechSettingsScreen(
     LaunchedEffect(controller) { controller.refresh() }
     DisposableEffect(controller) { onDispose { controller.closeConnection() } }
     ScreenColumn("screen_SpeechSettings", title = localized(GeneratedStrings.SpeechSettings.title)) {
+        SpeechModelStatus()
+        Text(localized(GeneratedStrings.NativeDictation.onDevice), style = MaterialTheme.typography.bodyMedium)
         val form = state
         if (form == null || form.loading && form.snapshot == null) StatusMessage(GeneratedStrings.State.loading)
         if (form != null) {
@@ -117,7 +118,6 @@ internal fun SpeechSettingsScreen(
                 }
             }
         }
-        ambientControls()
     }
     state?.editor?.let { editor ->
         SpeechConnectionDialog(controller, requireNotNull(state), editor,
@@ -140,6 +140,7 @@ private fun SpeechPreferencesPanel(
     val wait = retrySeconds(form.retryAtMillis)
     val available = !form.busy && !form.loading
     SpeechHeading(GeneratedStrings.SpeechSettings.selectionTitle)
+    Text(localized(GeneratedStrings.NativeDictation.remote), style = MaterialTheme.typography.bodySmall)
     form.snapshot?.asr?.message?.let { StatusMessage(it, "speech_asr_readiness") }
     val asrOptions = buildList {
         add("auto" to localized(GeneratedStrings.SpeechSettings.auto))

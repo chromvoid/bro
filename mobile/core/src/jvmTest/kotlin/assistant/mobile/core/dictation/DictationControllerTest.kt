@@ -3,6 +3,8 @@ package assistant.mobile.core.dictation
 import assistant.mobile.core.FEATURE_NOW
 import assistant.mobile.core.FEATURE_ORIGIN
 import assistant.mobile.core.FeatureSessionSecrets
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import assistant.mobile.core.LiveConnection
 import assistant.mobile.core.LiveSocket
 import assistant.mobile.core.LiveSocketFactory
@@ -549,49 +551,6 @@ class DictationControllerTest {
     }
 
     @Test
-    fun noSpeechCancelsSilentlyAfterDrainingDetectorWithoutDelayingPcm() = runTest {
-        val verdict = CompletableDeferred<Boolean>()
-        val detector = FakeSpeechDetector(verdict)
-        val fixture = Fixture(backgroundScope, createSpeechDetector = { detector })
-        fixture.controller.start()
-        runCurrent()
-        fixture.socket.ready()
-        runCurrent()
-        val captured = listOf(ByteArray(16_000) { 1 }, ByteArray(16_000) { 2 })
-        captured.forEach { fixture.audio.frame(it) }
-        assertEquals(2, fixture.socket.frames.size)
-        fixture.controller.stop()
-        assertFalse(fixture.audio.capturing)
-        assertEquals(DictationPhase.FINALIZING, fixture.state.phase)
-        assertFalse(fixture.socket.sent.contains("finish"))
-        verdict.complete(false)
-        runCurrent()
-        captured.zip(detector.frames).forEach { (expected, actual) -> assertContentEquals(expected, actual) }
-        assertEquals(DictationPhase.CANCELLED, fixture.state.phase)
-        assertEquals(null, fixture.state.problem)
-        assertFalse(fixture.state.canRetry)
-        assertEquals(listOf("dictation.start", "dictation.cancel"), fixture.socket.controls.map { it.type })
-        assertTrue(fixture.applied.isEmpty())
-    }
-
-    @Test
-    fun failedDetectorFallsBackToSpeechHeard() = runTest {
-        val failed = CompletableDeferred<Boolean>().apply { completeExceptionally(IllegalStateException("Model unavailable")) }
-        val fixture = Fixture(backgroundScope, createSpeechDetector = { FakeSpeechDetector(failed) })
-        fixture.controller.start()
-        runCurrent()
-        fixture.audio.frame()
-        fixture.controller.stop()
-        fixture.socket.ready()
-        runCurrent()
-        assertEquals(listOf("pcm:32000", "finish"), fixture.socket.sent)
-        fixture.socket.final("speech with unavailable VAD")
-        runCurrent()
-        assertEquals("speech with unavailable VAD", fixture.draft.text)
-        assertEquals(DictationPhase.REVIEW, fixture.state.phase)
-    }
-
-    @Test
     fun retryAfterSocketLossReplays120SecondsWithSlowBacklogProgressAndAppliesFinal() = runTest {
         val fixture = Fixture(backgroundScope)
         fixture.controller.start()
@@ -644,59 +603,32 @@ class DictationControllerTest {
     }
 
     @Test
-    fun retryableFailureWaitsForTheSameDetectorAndKeepsOnlySpeech() = runTest {
+    fun retryableFailurePreservesCapturedFramesBeforeAndAfterStop() = runTest {
         for (finalizing in listOf(false, true)) {
-            for (heardSpeech in listOf(false, true, null)) {
-                val verdict = CompletableDeferred<Boolean>()
-                val detector = FakeSpeechDetector(verdict)
-                var detectors = 0
-                val fixture = Fixture(backgroundScope, createSpeechDetector = { detectors++; detector })
-                fixture.controller.start()
-                runCurrent()
-                fixture.socket.ready()
-                runCurrent()
-                val captured = listOf(ByteArray(16_000) { 1 }, ByteArray(16_000) { 2 })
-                captured.forEach { fixture.audio.frame(it) }
-                if (finalizing) fixture.controller.stop()
-                fixture.socket.listener.failed()
-                runCurrent()
-                assertFalse(fixture.audio.capturing)
-                assertEquals(DictationPhase.FINALIZING, fixture.state.phase)
-                assertEquals(null, fixture.state.problem)
-                assertFalse(fixture.state.canRetry)
-                assertFalse(fixture.socket.sent.contains("finish"))
-                assertEquals(1, detectors)
-                assertEquals(1, detector.finishes)
-                assertEquals(captured.size, detector.frames.size)
-                captured.zip(detector.frames).forEach { (expected, actual) -> assertContentEquals(expected, actual) }
-                if (heardSpeech == null) verdict.completeExceptionally(IllegalStateException("Model unavailable"))
-                else verdict.complete(heardSpeech)
-                runCurrent()
-                if (heardSpeech == false) {
-                    assertEquals(DictationPhase.CANCELLED, fixture.state.phase)
-                    assertEquals(null, fixture.state.problem)
-                    assertFalse(fixture.state.canRetry)
-                    fixture.controller.retry()
-                    runCurrent()
-                    assertEquals(1, fixture.sockets.size)
-                    assertTrue(fixture.applied.isEmpty())
-                } else {
-                    assertEquals(DictationPhase.INTERRUPTED, fixture.state.phase)
-                    assertEquals(DictationProblem.CONNECTION, fixture.state.problem)
-                    assertTrue(fixture.state.canRetry)
-                    fixture.controller.retry()
-                    runCurrent()
-                    fixture.socket.ready()
-                    runCurrent()
-                    assertEquals(captured.size, fixture.socket.frames.size)
-                    captured.zip(fixture.socket.frames).forEach { (expected, actual) -> assertContentEquals(expected, actual) }
-                    assertEquals("finish", fixture.socket.sent.last())
-                    assertEquals(1, detectors)
-                    fixture.socket.final("retried speech")
-                    runCurrent()
-                    assertEquals("retried speech", fixture.draft.text)
-                }
-            }
+            val fixture = Fixture(backgroundScope)
+            fixture.controller.start()
+            runCurrent()
+            fixture.socket.ready()
+            runCurrent()
+            val captured = listOf(ByteArray(16_000) { 1 }, ByteArray(16_000) { 2 })
+            captured.forEach { fixture.audio.frame(it) }
+            if (finalizing) fixture.controller.stop()
+            fixture.socket.listener.failed()
+            runCurrent()
+            assertFalse(fixture.audio.capturing)
+            assertEquals(DictationPhase.INTERRUPTED, fixture.state.phase)
+            assertEquals(DictationProblem.CONNECTION, fixture.state.problem)
+            assertTrue(fixture.state.canRetry)
+            fixture.controller.retry()
+            runCurrent()
+            fixture.socket.ready()
+            runCurrent()
+            assertEquals(captured.size, fixture.socket.frames.size)
+            captured.zip(fixture.socket.frames).forEach { (expected, actual) -> assertContentEquals(expected, actual) }
+            assertEquals("finish", fixture.socket.sent.last())
+            fixture.socket.final("retried speech")
+            runCurrent()
+            assertEquals("retried speech", fixture.draft.text)
         }
     }
 
@@ -819,7 +751,6 @@ private class Fixture(
     isAudioAvailable: () -> Boolean = { true },
     autoOpen: Boolean = true,
     foreground: Boolean = true,
-    createSpeechDetector: () -> DictationSpeechDetector = { FakeSpeechDetector() },
 ) {
     val audio = FakeAudio()
     val sockets = mutableListOf<FakeLiveSocket>()
@@ -841,18 +772,8 @@ private class Fixture(
     val latencies = mutableListOf<DictationLatency>()
     val controller = DictationController(scope, readiness, audio, live,
         { draft }, { value -> applied.add(value); draft = DictationDraftSnapshot(value, draft.revision + 1) },
-        latencies::add, nowMillis, isAudioAvailable, createSpeechDetector)
+        latencies::add, nowMillis, isAudioAvailable)
     val state get() = controller.state.value
-}
-
-private class FakeSpeechDetector(
-    private val verdict: CompletableDeferred<Boolean> = CompletableDeferred(true),
-) : DictationSpeechDetector {
-    val frames = mutableListOf<ByteArray>()
-    var finishes = 0
-    override fun accept(pcm: ByteArray) { frames.add(pcm.copyOf()) }
-    override suspend fun finish(): Boolean { finishes++; return verdict.await() }
-    override fun cancel() { }
 }
 
 private class FakeAudio : DictationAudioSource {
@@ -900,7 +821,7 @@ internal class FakeLiveSocket(val listener: LiveSocketListener) : LiveSocket {
     fun ready(id: String = this.id) = listener.text(
         NativeJson.encodeToString(DictationWireMessage("dictation.ready", id, sampleRate = 16000)))
     fun final(value: String, id: String = this.id) = listener.text(NativeJson.encodeToString(
-        DictationWireMessage("dictation.final", id, text = value, transcriptionId = "synthetic-transcription")))
+        DictationWireMessage("dictation.final", id, text = value)))
     override fun sendPcm(bytes: ByteArray): Boolean {
         sent.add("pcm:${bytes.size}")
         frames.add(bytes.copyOf())
@@ -914,4 +835,39 @@ internal class FakeLiveSocket(val listener: LiveSocketListener) : LiveSocket {
         return true
     }
     override fun cancel() { cancelled = true }
+}
+
+@Serializable
+internal data class DictationWireMessage(
+    val type: String,
+    val id: String? = null,
+    val text: String? = null,
+    @SerialName("sample_rate") val sampleRate: Int? = null,
+    val error: String? = null,
+) {
+    override fun toString(): String = "DictationWireMessage(type=$type, content=redacted)"
+}
+
+internal fun decodeDictationMessage(value: String): DictationWireMessage {
+    require(value.length <= 32_000)
+    return NativeJson.decodeFromString<DictationWireMessage>(value)
+}
+
+/** These are machine-defined server error codes; no transcript meaning is interpreted here. */
+internal fun dictationServerProblem(code: String?): DictationProblem = when (code) {
+    "transcript_too_long", "too_long" -> DictationProblem.TOO_LONG
+    "asr_busy", "busy" -> DictationProblem.BUSY
+    "limit_exceeded", "application_limit" -> DictationProblem.APPLICATION_LIMIT
+    "not_configured" -> DictationProblem.NOT_CONFIGURED
+    "no_access" -> DictationProblem.NO_ACCESS
+    "auth_required" -> DictationProblem.AUTH_REQUIRED
+    "session_expired" -> DictationProblem.SESSION_EXPIRED
+    "provider_limit" -> DictationProblem.PROVIDER_LIMIT
+    "timeout" -> DictationProblem.TIMEOUT
+    "connection", "asr_interrupted" -> DictationProblem.CONNECTION
+    "provider_error" -> DictationProblem.PROVIDER_ERROR
+    "invalid_audio" -> DictationProblem.INVALID_AUDIO
+    "secret_unavailable" -> DictationProblem.SECRET_UNAVAILABLE
+    "execution_disabled" -> DictationProblem.EXECUTION_DISABLED
+    else -> DictationProblem.SERVER
 }

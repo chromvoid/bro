@@ -87,14 +87,9 @@ Server Rust client vendors the library from [Wangnov/codex-asr](https://github.c
 Model and inference interface: https://github.com/snakers4/silero-vad,
 commit 7e30209a3e901f9842f81b225f3e93d8199902b1, MIT.
 The model weights are excluded from Git. The complete upstream license and hash manifest are in server/models/.
-The `mobile/` Android client follows the upstream 16-kHz ONNX state/context contract and applies
-project-owned speech segmentation before encoding. The build helper verifies the
-pinned model SHA-256 and bundles its original bytes and SILERO-LICENSE; weights
-remain outside Git. ONNX Runtime 1.24.2 (Microsoft, MIT) is consumed through the
-official Android AAR, whose checksums and versions are pinned in `mobile/gradle/`.
-The mobile host tests use the matching official JVM distribution. No inference runs on the server.
-Original ONNX Runtime 1.24.2 LICENSE and ThirdPartyNotices are retained in
-`shell/licenses/` and included in the native Android app bundle by the same build helper.
+The former Android detector used this graph with ONNX Runtime 1.24.2 (Microsoft, MIT).
+Its LICENSE and ThirdPartyNotices are retained in `shell/licenses/`. Current Android
+builds use the Silero weights and native implementation from TinyASR (see below).
 The iOS shell bundled Silero and ONNX Runtime (Swift Package Manager) until its ambient recording
 was removed for the App Store 1.0 release on 2026-11-10 (commit `ad1f83fde`).
 The retired NumPy/server VAD adapter is documented under docs/history/.
@@ -372,3 +367,15 @@ licensed under the Open Data Commons Attribution License v1.0
 Goldstein C. Sleep stage prediction with raw acceleration and photoplethysmography heart rate data
 derived from a consumer wearable device. Sleep, https://doi.org/10.1093/sleep/zsz180. The data are
 not in this repository; only the fitted coefficients are.
+
+
+## TinyASR on Android
+
+The native recognizer and its en-ru-uk weights are from
+[TinyASR, revision 525b2b7746dc7d08d89227741956cae111c31232](https://github.com/dkaraush/tinyasr/tree/525b2b7746dc7d08d89227741956cae111c31232)
+under GPL-3.0-or-later. The APK includes the license in assets/TinyASR-GPL-3.txt.
+The build pins the Rust source and bundles silero_vad.onnx.gz with SILERO-LICENSE.
+The app downloads en-ru-uk.tzf.gz from that revision and verifies the SHA-256 in
+mobile/tinyasr/model.json. Only the offline test package bundles the ASR weights. The upstream
+[training data attribution](https://huggingface.co/datasets/espnet/yodas3) covers YODAS v3
+(CC BY 3.0). Silero VAD is MIT licensed, see server/models/SILERO-LICENSE.

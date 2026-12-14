@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -124,8 +125,12 @@ internal fun DictationLifecycle(controller: DictationController, permission: Dic
 @Composable
 internal fun AssistantDictationFeedback(state: DictationState, onSpeechSettings: () -> Unit, onOpenSettings: () -> Unit,
     onRetry: () -> Unit) {
-    val hasPartial = state.active && state.partial.isNotEmpty()
-    if (state.problem == null && !hasPartial && !state.draftPreserved && !state.reachedLimit) return
+    if (state.problem == DictationProblem.MODEL_PENDING) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) { SpeechModelStatus() }
+        return
+    }
+    val listening = state.phase == DictationPhase.RECORDING || state.phase == DictationPhase.FINALIZING
+    if (state.problem == null && !listening && !state.draftPreserved && !state.reachedLimit) return
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         if (state.problem != null || state.reachedLimit) {
             // The message keeps the strip's width; its action sits under it, as in a Telegram service bar.
@@ -162,11 +167,7 @@ internal fun AssistantDictationFeedback(state: DictationState, onSpeechSettings:
                 }
             }
         }
-        if (hasPartial) {
-            Text(state.partial, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                .testTag("assistant_dictation_partial"),
-                style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
+        if (listening) DictationPreview(state.partial, state.level, state.phase == DictationPhase.FINALIZING)
         if (state.draftPreserved) {
             // The final remains available for review while the user's edited draft stays intact.
             state.finalText?.let { Text(it,
@@ -235,9 +236,9 @@ private fun dictationProblemLabel(problem: DictationProblem): LocalizedString = 
     DictationProblem.BACKGROUNDED -> GeneratedStrings.Dictation.backgrounded
     DictationProblem.DEVICE -> GeneratedStrings.Dictation.device
     DictationProblem.PERMISSION_DENIED, DictationProblem.PERMISSION_REVOKED -> GeneratedStrings.NativeDictation.denied
-    DictationProblem.UNAVAILABLE -> GeneratedStrings.Dictation.unavailable
+    DictationProblem.UNAVAILABLE -> GeneratedStrings.NativeDictation.unavailable
     DictationProblem.AUDIO_FOCUS -> GeneratedStrings.Dictation.device
-    DictationProblem.BACKLOG -> GeneratedStrings.Dictation.connection
+    DictationProblem.BACKLOG -> GeneratedStrings.NativeDictation.backlog
     DictationProblem.LIMIT -> GeneratedStrings.Dictation.limit
     else -> GeneratedStrings.Dictation.server
 }
@@ -245,4 +246,27 @@ private fun dictationProblemLabel(problem: DictationProblem): LocalizedString = 
 internal fun openDictationAppSettings(context: Context) {
     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:${context.packageName}")))
+}
+
+@Composable
+internal fun SpeechModelStatus() {
+    val status by AsrWeights.status.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val label = when {
+        status.current -> GeneratedStrings.NativeDictation.modelReady
+        status.failed && status.ready -> GeneratedStrings.NativeDictation.modelUpdateFailed
+        status.failed -> GeneratedStrings.NativeDictation.modelFailed
+        status.ready -> GeneratedStrings.NativeDictation.modelUpdating
+        status.percent != null -> GeneratedStrings.NativeDictation.modelLoading(status.percent.toString())
+        else -> GeneratedStrings.NativeDictation.modelPending
+    }
+    Text(localized(label), style = MaterialTheme.typography.bodyMedium)
+    status.percent?.let { percent ->
+        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+    }
+    if (status.failed) {
+        TextButton(onClick = { AsrWeights.schedule(context, retry = true) }) {
+            Text(localized(GeneratedStrings.Common.retry))
+        }
+    }
 }

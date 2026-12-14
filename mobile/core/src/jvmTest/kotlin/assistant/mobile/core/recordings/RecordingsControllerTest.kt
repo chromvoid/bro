@@ -105,6 +105,18 @@ class RecordingsControllerTest {
             assertEquals("wav", fallback.url.parameters["format"])
             fixture.htmlAudio = true
             assertNull(fixture.archive.playback(batchId(1)))
+
+            fixture.page = listOf(recording(1).copy(audioOnDevice = true))
+            fixture.archive.refresh()
+            val requests = fixture.requests.size
+            assertNull(fixture.archive.playback(batchId(1)))
+            fixture.localBytes = SYNTHETIC_WAV
+            assertContentEquals(SYNTHETIC_WAV, assertNotNull(fixture.archive.playback(batchId(1))).bytes)
+            assertNull(fixture.archive.playback(batchId(1), compatible = true))
+            assertFalse(fixture.archive.mutate(RecordingMutation.Retry, batchId(1)))
+            assertEquals(requests, fixture.requests.size)
+            assertTrue(fixture.archive.mutate(RecordingMutation.Delete, batchId(1)))
+            assertNull(fixture.localBytes)
         } finally { fixture.close() }
     }
 
@@ -194,7 +206,18 @@ private class ArchiveFixture(private val test: TestScope) {
             }
         }
     }), FEATURE_ORIGIN, sessions, { FEATURE_NOW })
-    val archive = RecordingsController(test.backgroundScope, sessions, http)
+    var localBytes: ByteArray? = null
+    val archive = RecordingsController(test.backgroundScope, sessions, http,
+        localAudio = { owner, id ->
+            assertEquals(record.namespace, owner)
+            assertEquals(batchId(1), id)
+            localBytes
+        },
+        deleteLocal = { owner, id ->
+            assertEquals(record.namespace, owner)
+            assertEquals(batchId(1), id)
+            localBytes = null
+        })
 
     suspend fun start() {
         sessions.restore()

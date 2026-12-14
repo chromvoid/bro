@@ -734,8 +734,6 @@
     <string name="today_of_steps">"из %1$s"</string>
     <string name="today_stale" formatted="false">"Устарело"</string>
     <string name="today_updating" formatted="false">"Обновляем"</string>
-    <string name="today_audio_off" formatted="false">"Фоновая запись выключена"</string>
-    <string name="today_audio_error" formatted="false">"Сбой фоновой записи"</string>
     <string name="today_quick_food" formatted="false">"Еда"</string>
     <string name="today_quick_task" formatted="false">"Задача"</string>
     <string name="today_quick_weight" formatted="false">"Вес"</string>
@@ -3801,6 +3799,10 @@
     <string name="whoop_error_upload_failed" formatted="false">"Сервер не принял историю браслета. Отправка повторится позже."</string>
     <string name="whoop_error_unavailable" formatted="false">"Эта версия приложения не поддерживает браслет WHOOP."</string>
     <string name="whoop_signal">"%1$s dBm"</string>
+    <string name="recordings_audio_on_device" formatted="false">"Аудио доступно только на устройстве, где сделана запись."</string>
+    <string name="recordings_delete_text_confirm" formatted="false">"Удалить расшифровку с сервера? Аудио останется на устройстве записи до окончания срока хранения."</string>
+    <string name="recordings_delete_local_confirm" formatted="false">"Удалить расшифровку с сервера и локальное аудио, если оно сохранено на этом устройстве?"</string>
+    <string name="recordings_local_delete_failed" formatted="false">"Расшифровка удалена с сервера. Не удалось удалить локальное аудио."</string>
     <string name="recordings_title" formatted="false">"Записи"</string>
     <string name="recordings_refresh" formatted="false">"Обновить список"</string>
     <string name="recordings_date" formatted="false">"Дата записи"</string>
@@ -4150,6 +4152,17 @@
     <string name="native_photos_select_more" formatted="false">"Выбрать ещё фото"</string>
     <string name="native_photos_camera" formatted="false">"Камера"</string>
     <string name="native_photos_share" formatted="false">"Поделиться"</string>
+    <string name="native_dictation_model_pending" formatted="false">"Для распознавания речи нужна разовая загрузка 33,4 МБ. Она начнётся при подключении к сети."</string>
+    <string name="native_dictation_model_loading">"Загружаем модель речи · %1$s%%"</string>
+    <string name="native_dictation_model_failed" formatted="false">"Не удалось загрузить модель речи. Проверьте подключение и свободное место."</string>
+    <string name="native_dictation_model_ready" formatted="false">"Модель речи готова. Можно диктовать без интернета."</string>
+    <string name="native_dictation_model_updating" formatted="false">"Обновляем модель. Распознавание уже доступно."</string>
+    <string name="native_dictation_model_update_failed" formatted="false">"Обновление модели не удалось. Распознавание доступно с прежней версией."</string>
+    <string name="native_dictation_offline" formatted="false">"Расшифровки будут отправлены при подключении к сети."</string>
+    <string name="native_dictation_on_device" formatted="false">"TinyASR распознаёт диктовку на русском языке. Звук остаётся на телефоне."</string>
+    <string name="native_dictation_remote" formatted="false">"Настройки распознавания ниже действуют в браузере и на iOS."</string>
+    <string name="native_dictation_unavailable" formatted="false">"Не удалось запустить распознавание на устройстве. Попробуйте ещё раз."</string>
+    <string name="native_dictation_backlog" formatted="false">"Телефон не успел обработать запись. Попробуйте продиктовать короче."</string>
     <string name="native_dictation_denied" formatted="false">"Микрофон недоступен: доступ запрещён. Разрешите его в настройках приложения или напишите текстом."</string>
     <string name="native_dictation_open_settings" formatted="false">"Открыть настройки"</string>
     <string name="live_clarification_check" formatted="false">"Проверить уточнение"</string>

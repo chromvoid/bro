@@ -1,7 +1,5 @@
 package assistant.mobile.core.speech
 
-import assistant.mobile.core.LiveSocketFactory
-import assistant.mobile.core.dictation.FakeLiveSocket
 
 import assistant.mobile.core.AccountNamespace
 import assistant.mobile.core.FEATURE_NOW
@@ -110,7 +108,7 @@ class SpeechSettingsControllerTest {
             }, object : NativeClientData {
                 override suspend fun refetchAll(lease: SessionLease) = Unit
                 override suspend fun invalidate(lease: SessionLease, invalidation: EventInvalidation) = Unit
-            }, LiveSocketFactory { _, listener -> FakeLiveSocket(listener) }, { FEATURE_NOW })
+            }, { FEATURE_NOW })
         try {
             core.restore()
             val controller = SpeechSettingsController(backgroundScope, core.sessions, core.http, createId = { connectionId })

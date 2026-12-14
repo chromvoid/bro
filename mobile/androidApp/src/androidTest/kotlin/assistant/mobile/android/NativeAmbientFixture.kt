@@ -51,28 +51,32 @@ internal class NativeAmbientFixture {
                     .put("limits", JSONObject().put("retention_days", 30).put("max_user_bytes", 64L * 1024 * 1024)
                         .put("max_compressed_batch_bytes", AmbientAudioFormat.MAX_COMPRESSED_BYTES)
                         .put("max_batch_duration_ms", AmbientWav.SEGMENT_SECONDS * 1_000)))
-            request.method == "POST" && path == "/v1/ambient-audio/batches" -> {
+            request.method == "POST" && path == "/v1/ambient-audio/batches/local" -> {
                 if (!uploadsAvailable) return json(503, JSONObject())
                 val id = requireNotNull(request.headers["x-audio-batch-id"]).also(UUID::fromString)
                 val session = requireNotNull(request.headers["x-audio-session-id"]).also(UUID::fromString)
                 val sequence = requireNotNull(request.headers["x-audio-sequence"]).toLong().also { check(it >= 0) }
                 val began = requireNotNull(request.headers["x-audio-started-at"]).also(Instant::parse)
                 val sha = requireNotNull(request.headers["x-audio-sha256"])
+                check(request.headers["content-type"] == "application/json")
                 check(sha == digest(request.bytes))
-                val format = AmbientAudioFormat.entries.single { it.mimeType == request.headers["content-type"] }
-                val info = format.validate(request.bytes)
+                val data = JSONObject(request.body)
+                check(data.keys().asSequence().toSet() == setOf("frames", "text", "format"))
+                val format = AmbientAudioFormat.entries.single { it.id == data.getString("format") }
+                val duration = data.getLong("frames") * 1000 / 16_000
+                val text = if (data.isNull("text")) null else data.getString("text")
                 uploadIds += id
                 val previous = stored[id]
                 if (previous == null) {
                     stored[id] = Stored(owner, JSONObject().put("id", id).put("session_id", session).put("sequence", sequence)
-                        .put("sha256", sha).put("stored", true).put("format", format.id).put("bytes", request.bytes.size)
-                        .put("duration_ms", info.encodedSampleCount * 1_000 / info.encodedSampleRate)
+                        .put("sha256", sha).put("stored", true).put("format", format.id).put("bytes", request.bytes.size).put("audio_on_device", true)
+                        .put("duration_ms", duration)
                         .put("expires_at", Instant.now().plusSeconds(30L * 86_400).toString())
                         .put("started_at", began).put("received_at", Instant.now().toString()).put("state", "stored"),
-                        request.bytes.copyOf(), transcript(id, "ready", TRANSCRIPT))
+                        byteArrayOf(), transcript(id, if (text.isNullOrBlank()) "empty" else "ready", text))
                 } else {
                     check(previous.owner == owner)
-                    check(previous.metadata.getString("sha256") == sha && previous.audio.contentEquals(request.bytes))
+                    check(previous.metadata.getString("sha256") == sha)
                     check(previous.metadata.getString("session_id") == session && previous.metadata.getLong("sequence") == sequence)
                 }
                 if (disconnectUploadAfterAdmission) {

@@ -3,13 +3,12 @@ package assistant.mobile.android.ambient
 import assistant.mobile.core.NativeIdentity
 import assistant.mobile.core.SessionLease
 import assistant.mobile.core.SessionManager
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 
-/** The foreground service borrows native authority; no credential is copied into its outbox. */
+/** The archive uploader borrows native authority; no credential is copied into its outbox. */
 interface AmbientSessionPort {
     val origin: String
     val serverOrigin: String get() = origin
@@ -31,7 +30,7 @@ class NativeAmbientSessionPort(
     override fun expire(lease: SessionLease) { runBlocking { sessions.expire(lease) } }
 }
 
-/** Bounded native bearer requests survive Activity teardown while the microphone service runs. */
+/** The outbox can finish a bounded request after Activity teardown. */
 class AmbientHttp(private val session: AmbientSessionPort, private val current: () -> Boolean) {
     private val origin = session.origin
     @Volatile private var connection: HttpURLConnection? = null
@@ -59,24 +58,23 @@ class AmbientHttp(private val session: AmbientSessionPort, private val current: 
         return AmbientContract.acceptedFormats(body) ?: throw AmbientProblem("server_rejected")
     }
 
-    fun upload(batch: QueuedBatch, audio: File, credential: SessionLease): AmbientReceipt {
+    fun syncTranscript(batch: QueuedBatch, credential: SessionLease): AmbientReceipt {
         checkCredential(credential)
         val identity = session.identity() ?: throw AmbientProblem("not_authenticated")
         // The capture-time expiry is historical metadata. Only the current native lease
         // authorizes this request; ready audio still belongs to the same person and device.
         if (batch.binding.origin != origin || batch.binding.userId != credential.namespace.userId ||
             batch.binding.deviceId != identity.deviceId) throw AmbientProblem("not_authenticated")
-        if (audio.length() !in 1..batch.format.maximumBytes.toLong()) throw QueueCorruptException()
         val headers = mapOf(
-            "Content-Type" to batch.format.mimeType,
+            "Content-Type" to "application/json",
             "X-Audio-Batch-ID" to batch.id, "X-Audio-Session-ID" to batch.sessionId,
             "X-Audio-Sequence" to batch.sequence.toString(), "X-Audio-Started-At" to batch.startedAt,
-            "X-Audio-SHA256" to batch.sha256,
+            "X-Audio-SHA256" to batch.transcriptHash,
         )
-        val (status, body) = request("POST", "/v1/ambient-audio/batches", credential, headers, audio)
+        val (status, body) = request("POST", "/v1/ambient-audio/batches/local", credential, headers, batch.transcriptBody())
         if (status !in 200..299) throw AmbientHttpException(status)
         checkCredential(credential)
-        return AmbientContract.parseReceipt(body)?.takeIf { it.id == batch.id && it.sha256 == batch.sha256 && it.stored }
+        return AmbientContract.parseReceipt(body)?.takeIf { it.id == batch.id && it.sha256 == batch.transcriptHash && it.stored }
             ?: throw AmbientProblem("invalid_receipt")
     }
 
@@ -91,7 +89,7 @@ class AmbientHttp(private val session: AmbientSessionPort, private val current: 
     }
 
     private fun request(method: String, path: String, credential: SessionLease,
-        headers: Map<String, String> = emptyMap(), file: File? = null): Pair<Int, String> {
+        headers: Map<String, String> = emptyMap(), payload: ByteArray? = null): Pair<Int, String> {
         checkCredential(credential)
         val server = session.serverOrigin
         require(AmbientContract.validOrigin(server)) { "Invalid ambient server origin" }
@@ -106,12 +104,11 @@ class AmbientHttp(private val session: AmbientSessionPort, private val current: 
             conn.setRequestProperty("X-Expected-User", credential.namespace.userId)
             conn.setRequestProperty("Accept", "application/json")
             headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
-            if (file != null) {
-                check(file.length() in 1..AmbientWav.MAX_WAV_BYTES.toLong())
+            if (payload != null) {
                 conn.doOutput = true
-                conn.setFixedLengthStreamingMode(file.length())
+                conn.setFixedLengthStreamingMode(payload.size)
                 checkCredential(credential)
-                conn.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
+                conn.outputStream.use { it.write(payload) }
             }
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream

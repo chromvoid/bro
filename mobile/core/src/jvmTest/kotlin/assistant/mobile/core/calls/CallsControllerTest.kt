@@ -153,8 +153,7 @@ class CallsControllerTest {
         val dictation = DictationController(backgroundScope,
             DictationReadiness { DictationReadinessResult.Configured }, source, live,
             currentDraft = { DictationDraftSnapshot("", 0) }, applyDraft = {},
-            isAudioAvailable = { !f.claimed },
-            createSpeechDetector = { error("Speech detection is unavailable in this fixture") })
+            isAudioAvailable = { !f.claimed })
         interruptDictation = { dictation.interrupt(DictationProblem.AUDIO_FOCUS) }
         try {
             f.start()

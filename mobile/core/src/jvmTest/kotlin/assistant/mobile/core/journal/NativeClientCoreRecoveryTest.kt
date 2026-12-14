@@ -1,7 +1,5 @@
 package assistant.mobile.core.journal
 
-import assistant.mobile.core.LiveSocketFactory
-import assistant.mobile.core.dictation.FakeLiveSocket
 
 import assistant.mobile.core.AccountNamespace
 import assistant.mobile.core.EventInvalidation
@@ -120,7 +118,7 @@ class NativeClientCoreRecoveryTest {
             object : NativeClientData {
                 override suspend fun refetchAll(lease: SessionLease) = Unit
                 override suspend fun invalidate(lease: SessionLease, invalidation: EventInvalidation) { invalidations++ }
-            }, liveSockets = LiveSocketFactory { _, listener -> FakeLiveSocket(listener) }, clockMs = { 1_000L }, clearCachedAccount = { account ->
+            }, clockMs = { 1_000L }, clearCachedAccount = { account ->
                 assertEquals(namespace, account)
                 cachedAccount = null
             }, serverOrigin = { serverOrigin })

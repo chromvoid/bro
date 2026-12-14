@@ -47,9 +47,6 @@
     public long *_HASH;
 }
 
-# ONNX JNI looks up Java classes and members by their original names.
-# https://onnxruntime.ai/docs/build/android.html#note-proguard-rules-for-r8-minimization-android-app-builds-to-work
--keep class ai.onnxruntime.** { *; }
 
 # AndroidJUnitRunner and ActivityScenario share this facade with the target APK.
 # Preserve the existing API that the separate release instrumentation calls at bootstrap.

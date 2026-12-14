@@ -44,9 +44,20 @@ class AmbientQueueTest {
         assertFalse(queue.acknowledge(UUID.randomUUID().toString(), batch.sha256))
         assertFalse(queue.acknowledge("../escape", batch.sha256))
         assertEquals(listOf(batch), queue.list())
-        assertTrue(queue.acknowledge(batch.id, batch.sha256))
-        assertEquals(0, queue.snapshot().count)
         assertFalse(queue.acknowledge(batch.id, batch.sha256))
+        val bytes = queue.audioFile(batch).readBytes()
+        assertTrue(queue.acknowledge(batch.id, batch.transcriptHash))
+        org.junit.Assert.assertArrayEquals(bytes, queue.localAudio(binding.origin, binding.userId, batch.id))
+        assertEquals(0, queue.snapshot().count)
+        assertFalse(queue.acknowledge(batch.id, batch.transcriptHash))
+        val expired = queue.enqueue(binding, sessionId, 1, startedAt, byteArrayOf(3, 4))
+        assertTrue(queue.acknowledge(expired.id, expired.transcriptHash, java.time.Instant.EPOCH))
+        queue.expireRecordings()
+        org.junit.Assert.assertNull(queue.localAudio(binding.origin, binding.userId, expired.id))
+        queue.clear()
+        org.junit.Assert.assertArrayEquals(bytes, queue.localAudio(binding.origin, binding.userId, batch.id))
+        queue.clearArchive(binding.origin, binding.userId)
+        org.junit.Assert.assertNull(queue.localAudio(binding.origin, binding.userId, batch.id))
     }
 
     @Test
@@ -73,7 +84,7 @@ class AmbientQueueTest {
         val restarted = AmbientQueue(directory)
         assertEquals(listOf(batch), restarted.list())
         expectCorrupt { restarted.wavFile(batch) }
-        expectCorrupt { queue.acknowledge(batch.id, batch.sha256) }
+        expectCorrupt { queue.acknowledge(batch.id, batch.transcriptHash) }
         assertTrue(wav.exists())
         queue.clear()
         assertEquals(0, queue.list().size)
@@ -155,7 +166,7 @@ class AmbientQueueTest {
         assertEquals("audio.ogg", restarted.audioFile(opus).name)
         org.junit.Assert.assertArrayEquals(legacyBytes, restarted.wavFile(legacy).readBytes())
         assertEquals(legacyManifest, File(File(directory, legacy.id), "manifest.json").readText())
-        assertTrue(restarted.acknowledge(aac.id, aac.sha256))
+        assertTrue(restarted.acknowledge(aac.id, aac.transcriptHash))
         assertEquals(listOf(legacy, opus), restarted.list())
     }
 
@@ -168,7 +179,7 @@ class AmbientQueueTest {
         file.writeBytes(file.readBytes().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() })
         java.nio.file.Files.setLastModifiedTime(file.toPath(), modified)
         expectCorrupt { queue.audioFile(batch) }
-        expectCorrupt { queue.acknowledge(batch.id, batch.sha256) }
+        expectCorrupt { queue.acknowledge(batch.id, batch.transcriptHash) }
         assertTrue(file.exists())
     }
 

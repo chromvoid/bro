@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AmbientMessagesTest {
     @Test
-    fun uploadTimeoutAndThrottleRetryWithoutClaimingRecordingStopped() {
+    fun uploadTimeoutAndThrottleRetryTheSameBatch() {
         for (status in listOf(408, 429, 500, 502, 503, 504)) {
             assertTrue("HTTP $status must retain the queued head and retry", AmbientMessages.retryableStatus(status))
             assertEquals("network_unavailable", AmbientMessages.code(AmbientHttpException(status)))
@@ -17,7 +17,7 @@ class AmbientMessagesTest {
     @Test
     fun permanentRefusalsAndStorageQuotaStopInsteadOfRetryingForever() {
         for (status in listOf(301, 400, 401, 403, 404, 409, 410, 413, 422, 507)) {
-            assertFalse("HTTP $status must stop recording and preserve the queue", AmbientMessages.retryableStatus(status))
+            assertFalse("HTTP $status must stop retries and preserve the queue", AmbientMessages.retryableStatus(status))
         }
         assertEquals("not_authenticated", AmbientMessages.code(AmbientHttpException(401)))
         assertEquals("batch_expired", AmbientMessages.code(AmbientHttpException(410)))

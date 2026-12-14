@@ -2285,12 +2285,6 @@ object GeneratedStrings {
         val `updating`: LocalizedString get() = LocalizedString(
             key = StringKey("today.updating", "today_updating", emptyList(), 1),
         )
-        val `audioOff`: LocalizedString get() = LocalizedString(
-            key = StringKey("today.audioOff", "today_audio_off", emptyList(), 1),
-        )
-        val `audioError`: LocalizedString get() = LocalizedString(
-            key = StringKey("today.audioError", "today_audio_error", emptyList(), 1),
-        )
         val `quickFood`: LocalizedString get() = LocalizedString(
             key = StringKey("today.quickFood", "today_quick_food", emptyList(), 1),
         )
@@ -11757,6 +11751,18 @@ object GeneratedStrings {
         )
     }
     object `Recordings` {
+        val `audioOnDevice`: LocalizedString get() = LocalizedString(
+            key = StringKey("recordings.audioOnDevice", "recordings_audio_on_device", emptyList(), 1),
+        )
+        val `deleteTextConfirm`: LocalizedString get() = LocalizedString(
+            key = StringKey("recordings.deleteTextConfirm", "recordings_delete_text_confirm", emptyList(), 1),
+        )
+        val `deleteLocalConfirm`: LocalizedString get() = LocalizedString(
+            key = StringKey("recordings.deleteLocalConfirm", "recordings_delete_local_confirm", emptyList(), 1),
+        )
+        val `localDeleteFailed`: LocalizedString get() = LocalizedString(
+            key = StringKey("recordings.localDeleteFailed", "recordings_local_delete_failed", emptyList(), 1),
+        )
         val `title`: LocalizedString get() = LocalizedString(
             key = StringKey("recordings.title", "recordings_title", emptyList(), 1),
         )
@@ -12751,6 +12757,40 @@ object GeneratedStrings {
         )
     }
     object `NativeDictation` {
+        val `modelPending`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.modelPending", "native_dictation_model_pending", emptyList(), 1),
+        )
+        fun `modelLoading`(`percent`: String): LocalizedString = LocalizedString(
+            key = StringKey("nativeDictation.modelLoading", "native_dictation_model_loading", listOf("percent"), 1),
+            arguments = listOf(`percent`),
+        )
+        val `modelFailed`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.modelFailed", "native_dictation_model_failed", emptyList(), 1),
+        )
+        val `modelReady`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.modelReady", "native_dictation_model_ready", emptyList(), 1),
+        )
+        val `modelUpdating`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.modelUpdating", "native_dictation_model_updating", emptyList(), 1),
+        )
+        val `modelUpdateFailed`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.modelUpdateFailed", "native_dictation_model_update_failed", emptyList(), 1),
+        )
+        val `offline`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.offline", "native_dictation_offline", emptyList(), 1),
+        )
+        val `onDevice`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.onDevice", "native_dictation_on_device", emptyList(), 1),
+        )
+        val `remote`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.remote", "native_dictation_remote", emptyList(), 1),
+        )
+        val `unavailable`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.unavailable", "native_dictation_unavailable", emptyList(), 1),
+        )
+        val `backlog`: LocalizedString get() = LocalizedString(
+            key = StringKey("nativeDictation.backlog", "native_dictation_backlog", emptyList(), 1),
+        )
         val `denied`: LocalizedString get() = LocalizedString(
             key = StringKey("nativeDictation.denied", "native_dictation_denied", emptyList(), 1),
         )

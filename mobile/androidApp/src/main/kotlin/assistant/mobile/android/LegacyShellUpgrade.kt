@@ -85,5 +85,6 @@ class NativeApplication : Application() {
         if (BuildConfig.PLAY_STORE) WorkManager.getInstance(this).cancelAllWorkByTag("assistant.ring")
         LegacyShellUpgrade.prepare(this)
         NativeOrigins.checkPending(this)
+        AsrWeights.start(this)
     }
 }

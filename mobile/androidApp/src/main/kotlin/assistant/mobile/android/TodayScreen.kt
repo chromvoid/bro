@@ -115,7 +115,7 @@ internal fun TodayScreen(
     onAddTimer: () -> Unit,
     onRefreshAttention: () -> Unit = {},
     modifier: Modifier = Modifier,
-    ambientCard: @Composable () -> Unit = {},
+    recordingsCard: @Composable () -> Unit = {},
 ) {
     val observed by controller.state.collectAsStateWithLifecycle()
     val state = observed?.takeIf { it.namespace == lease.namespace }
@@ -174,7 +174,7 @@ internal fun TodayScreen(
                                 Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                         } else Spacer(Modifier.size(16.dp))
                     }
-                    ambientCard()
+                    recordingsCard()
                     state.food?.let { query ->
                         NutritionCard(query, stack, { onOpenFood(state.day) }, { retry(TodayCard.Food) })
                     }

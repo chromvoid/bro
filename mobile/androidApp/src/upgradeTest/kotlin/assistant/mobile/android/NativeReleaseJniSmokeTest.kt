@@ -1,18 +1,21 @@
 package assistant.mobile.android
 
 import android.Manifest
+import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import assistant.mobile.android.ambient.AmbientSileroVad
-import assistant.mobile.android.ambient.AmbientVadGate
-import assistant.mobile.android.ambient.AmbientVadSegment
 import assistant.mobile.android.body.BodyFilamentView
 import assistant.mobile.core.calls.CallIceConfiguration
 import assistant.mobile.core.calls.CallMediaConnection
 import assistant.mobile.core.calls.CallMediaListener
+import assistant.mobile.core.dictation.DictationProblem
+import assistant.mobile.core.dictation.DictationSessionListener
+import assistant.mobile.design.GeneratedColors
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import assistant.mobile.platform.AndroidCallMediaFactory
 import assistant.mobile.platform.ring.NativeRing
 import kotlinx.coroutines.runBlocking
@@ -22,7 +25,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -39,6 +41,14 @@ import org.junit.runners.MethodSorters
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class NativeReleaseJniSmokeTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+
+    @Test
+    fun androidCompilesDictationShadersAndBindsTheirUniformsWithoutAWindow() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val shaders = DictationShaders(GeneratedColors.light)
+        shaders.wave(720f, 80f, 16f, 1f, 2f)
+        shaders.ink(120f, 240f, 0.5f, 2f)
+    }
 
     @Test
     fun filamentAndGltfioLoadTheRealBodyWithoutAWindow() {
@@ -110,40 +120,41 @@ class NativeReleaseJniSmokeTest {
     }
 
     @Test
-    fun onnxSileroVadRecognizesTheSharedSyntheticSpeechFixture() {
-        val fixture = Json.parseToJsonElement(instrumentation.context.assets.open("ambient-vad-audio.json")
-            .bufferedReader().use { it.readText() }).jsonObject
-        val speech = Base64.decode(fixture.getValue("pcm16le_base64").jsonPrimitive.content, Base64.DEFAULT)
-        assertEquals(16_000, fixture.getValue("sample_rate").jsonPrimitive.int)
-        assertEquals(fixture.getValue("sample_count").jsonPrimitive.int * 2, speech.size)
-        val silenceBytes = 100 * AmbientVadGate.FRAME_SAMPLES * 2
-        val source = ByteArray(silenceBytes + speech.size + silenceBytes)
-        speech.copyInto(source, silenceBytes)
-        val clips = mutableListOf<AmbientVadSegment>()
-        val gate = AmbientVadGate(clips::add)
-        var run = 0
-        var strongestRun = 0
-        AmbientSileroVad.fromAssets(instrumentation.targetContext).use { detector ->
-            for (offset in source.indices step AmbientVadGate.FRAME_SAMPLES * 2) {
-                val frame = source.copyOfRange(offset, minOf(source.size, offset + AmbientVadGate.FRAME_SAMPLES * 2))
-                val probability = detector.probability(frame)
-                if (offset < silenceBytes) assertTrue("Silence cannot become speech", probability < 0.5f)
-                run = if (probability >= 0.5f) run + 1 else 0
-                strongestRun = maxOf(strongestRun, run)
-                gate.accept(frame, probability)
+    fun tinyAsrStreamsAndFinalizesRussianDictation() {
+        installSpeechFixture()
+        val speech = russianDictationPcm()
+        val ready = CompletableFuture<Unit>()
+        val partial = CompletableFuture<Unit>()
+        val result = CompletableFuture<String>()
+        val session = TinyAsrDictation(instrumentation.targetContext).startDictation(object : DictationSessionListener {
+            override fun ready() { ready.complete(Unit) }
+            override fun partial(text: String) { if (text.isNotBlank()) partial.complete(Unit) }
+            override fun completed(text: String) { result.complete(text) }
+            override fun failed(problem: DictationProblem) {
+                val error = AssertionError(problem)
+                ready.completeExceptionally(error)
+                partial.completeExceptionally(error)
+                result.completeExceptionally(error)
             }
-            gate.finish()
+        })
+        try {
+            ready.get(20, TimeUnit.SECONDS)
+            for (offset in speech.indices step 2_560) {
+                assertTrue(session.sendPcm(speech.copyOfRange(offset, minOf(offset + 2_560, speech.size))))
+            }
+            partial.get(20, TimeUnit.SECONDS)
+            assertFalse("A partial must not finalize dictation", result.isDone)
+            assertTrue(session.finish())
+            val text = result.get(20, TimeUnit.SECONDS)
+            assertTrue("TinyASR must finalize the synthetic sentence", text.isNotBlank())
+            assertTrue("Expected the Russian greeting in the synthetic result: $text",
+                text.startsWith("Привет", ignoreCase = true))
+        } finally {
+            session.cancel()
         }
-        assertTrue("The actual graph must find sustained synthetic speech", strongestRun >= 3)
-        assertFalse("The application VAD must retain speech", clips.isEmpty())
-        assertEquals(source.size / 2L, gate.capturedSamples)
-        assertTrue(clips.first().startSample > 0)
-        assertTrue(clips.last().startSample + clips.last().pcm.size / 2 < source.size / 2)
-        assertTrue(clips.sumOf { it.pcm.size } < source.size - silenceBytes)
-        clips.forEach { clip ->
-            val offset = clip.startSample.toInt() * 2
-            assertArrayEquals(source.copyOfRange(offset, offset + clip.pcm.size), clip.pcm)
-        }
+        assertTrue("A new session cannot inherit words", TinyAsr.stream(instrumentation.targetContext) { push ->
+            push(ByteArray(32_000))
+        }.isBlank())
     }
 
     @Test
@@ -159,4 +170,28 @@ class NativeReleaseJniSmokeTest {
             NativeRing.destroy(handle)
         }
     }
+}
+
+/** The offline emulator obtains the pinned download from the instrumentation APK only. */
+internal fun installSpeechFixture() = synchronized(AsrWeights) {
+    if (AsrWeights.status.value.current) return@synchronized
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val root = AsrWeights.directory(instrumentation.targetContext)
+    root.mkdirs()
+    val partial = root.resolve("${BuildConfig.ASR_SHA256}.part")
+    instrumentation.context.assets.open("en-ru-uk.tzf.gz.bin").use { source ->
+        partial.outputStream().use { source.copyTo(it) }
+    }
+    fetchWeights(root, stopped = { false }, progress = {})
+    assertTrue(AsrWeights.restore(root))
+}
+
+internal fun russianDictationPcm(): ByteArray {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val fixture = Json.parseToJsonElement(instrumentation.context.assets.open("dictation-ru.json")
+        .bufferedReader().use { it.readText() }).jsonObject
+    val speech = Base64.decode(fixture.getValue("pcm16le_base64").jsonPrimitive.content, Base64.DEFAULT)
+    assertEquals(16_000, fixture.getValue("sample_rate").jsonPrimitive.int)
+    assertEquals(fixture.getValue("sample_count").jsonPrimitive.int * 2, speech.size)
+    return speech
 }

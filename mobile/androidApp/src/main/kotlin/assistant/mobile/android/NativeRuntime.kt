@@ -93,7 +93,6 @@ import assistant.mobile.core.speech.NativeSpeechPlaybackTransport
 import assistant.mobile.core.speech.SpeechSettingsController
 import assistant.mobile.platform.AndroidSpeechAudioSink
 import assistant.mobile.platform.AndroidDictationAudioSource
-import assistant.mobile.platform.AndroidLiveSocketFactory
 import assistant.mobile.platform.AndroidCallMediaFactory
 import assistant.mobile.platform.AndroidCallSignalFactory
 import assistant.mobile.core.photos.ImageAcquisition
@@ -305,8 +304,6 @@ class NativeRuntime(
     private val mutableReady: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = mutableReady.asStateFlow()
     val ambient = AmbientRuntime.get(context)
-    private val liveSockets = AndroidLiveSocketFactory(context,
-        allowInsecureLoopback = BuildConfig.DEBUG, serverOrigin = { core.http.serverOrigin })
     val core: NativeClientCore = NativeClientCore(
         scope, instance, origin, KeystoreSessionSecretStore(context), journal,
         NativeCorePlatform.httpEngine(),
@@ -387,14 +384,14 @@ class NativeRuntime(
                 }
             }
         },
-        liveSockets, clockMs, allowInsecureLoopback = BuildConfig.DEBUG,
+        clockMs, allowInsecureLoopback = BuildConfig.DEBUG,
         clearCachedAccount = ::clearPrivateAccount,
         serverOrigin = { NativeOrigins.get(context).serverOrigin(origin) },
     )
     val assistant: AssistantController = AssistantController(
         scope, core.sessions, core.http, core.submissions, core.drafts, historyCache, clockMs = clockMs,
     )
-    val recordings = RecordingsController(scope, core.sessions, core.http)
+    val recordings = RecordingsController(scope, core.sessions, core.http, ambient::localAudio, ambient::deleteLocal)
     val today = TodayController(scope, core.sessions, core.http, clockMs)
     val food = FoodController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs)
     val tasks = TasksController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs)
@@ -521,16 +518,14 @@ class NativeRuntime(
     private val dictationSource = NativeDictationAudioGate(
         dictationAudioSource ?: AndroidDictationAudioSource(context, dictationPermission::requestResult),
         callOwnsMicrophone = { callAudioClaimed },
-        claim = { ambient.setMicrophoneOwner("dictation", it) },
         stopPlayback = speech::stop,
+        modelReady = { AsrWeights.status.value.ready },
     )
-    init { liveSockets.observeNetwork(core.live::networkAvailable) }
     val dictation = DictationController(
-        scope, NativeDictationReadiness(core.http, core.sessions), dictationSource, core.live,
+        scope, NativeDictationReadiness(core.sessions), dictationSource, TinyAsrDictation(context),
         currentDraft = { DictationDraftSnapshot(assistant.state.value.draftText, assistant.draftRevision) },
         applyDraft = assistant::setDraft, telemetry = dictationTelemetry, nowMillis = SystemClock::elapsedRealtime,
         isAudioAvailable = { !callAudioClaimed },
-        createSpeechDetector = { SileroDictationSpeechDetector(context) },
     )
     val callPermission = DictationPermissionBridge()
     val bluetoothPermission = DictationPermissionBridge()
@@ -540,13 +535,11 @@ class NativeRuntime(
     val calls = CallsController(scope, core.sessions, core.http, callMedia, callSignals,
         onClaimAudio = {
             callAudioClaimed = true
-            ambient.setMicrophoneOwner("call", true)
             dictation.interrupt(DictationProblem.AUDIO_FOCUS)
             speech.stop()
         },
         onReleaseAudio = {
             callAudioClaimed = false
-            ambient.setMicrophoneOwner("call", false)
         },
         onKeepAwake = { mutableKeepCallScreenAwake.value = it },
         onCallFinished = { scope.launch { circle.refresh() } },
@@ -681,8 +674,6 @@ class NativeRuntime(
         (speechSink as? AutoCloseable)?.close()
         dictation.close()
         (dictationSource as? AutoCloseable)?.close()
-        core.live.close()
-        liveSockets.close()
         // Cancel UI/reads before closing the database, then join the stream and its transport.
         scope.cancel()
         updateHttp.close()

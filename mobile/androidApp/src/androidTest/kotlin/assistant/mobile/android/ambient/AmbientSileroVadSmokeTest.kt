@@ -1,72 +1,67 @@
 package assistant.mobile.android.ambient
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.system.Os
 import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import assistant.mobile.android.BuildConfig
+import assistant.mobile.android.TinyAsr
+import assistant.mobile.android.installSpeechFixture
+import assistant.mobile.android.russianDictationPcm
 import java.security.MessageDigest
-import java.util.Base64
-import org.json.JSONObject
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Actual bundled ONNX graph and JNI on CI's disposable 16 KiB emulator; no microphone access. */
+/** Required internal TinyASR assets on CI's disposable 16 KiB emulator; no microphone access. */
 @RunWith(AndroidJUnit4::class)
 class AmbientSileroVadSmokeTest {
     @Test
     fun packagedGraphAndLicensesHaveTheOriginalProvenance() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(16_384L, Os.sysconf(OsConstants._SC_PAGESIZE))
-        val model = context.assets.open(BuildConfig.AMBIENT_VAD_MODEL_FILE).use { it.readBytes() }
-        assertEquals(BuildConfig.AMBIENT_VAD_MODEL_SHA256, sha256(model))
-        assertEquals("1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3", sha256(model))
-        for (name in listOf("SILERO-LICENSE", "ONNXRUNTIME-LICENSE.txt", "ONNXRUNTIME-ThirdPartyNotices.txt")) {
+        val model = context.assets.open("silero_vad.onnx.gz.bin").use { it.readBytes() }
+        assertFalse(context.assets.list("").orEmpty().contains("en-ru-uk.tzf.gz.bin"))
+        assertEquals("4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", sha256(model))
+        for (name in listOf("SILERO-LICENSE", "TinyASR-GPL-3.txt")) {
             val license = context.assets.open(name).bufferedReader().use { it.readText() }
             assertFalse("Missing original license $name", license.isBlank())
         }
     }
 
     @Test
-    fun actualBundledVadRetainsSpeechAndOmitsLongSilenceWithOriginalCoordinates() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val fixture = JSONObject(instrumentation.context.assets.open("ambient-vad-audio.json").bufferedReader().use { it.readText() })
-        val speech = Base64.getDecoder().decode(fixture.getString("pcm16le_base64"))
-        assertEquals(16_000, fixture.getInt("sample_rate"))
-        assertEquals(fixture.getInt("sample_count") * 2, speech.size)
-        assertEquals(fixture.getString("sha256"), sha256(speech))
-        val silenceBytes = 100 * AmbientVadGate.FRAME_SAMPLES * 2
-        val source = ByteArray(silenceBytes + speech.size + silenceBytes)
-        speech.copyInto(source, silenceBytes)
-        val clips = mutableListOf<AmbientVadSegment>()
-        val gate = AmbientVadGate(clips::add)
-        var run = 0
-        var strongestRun = 0
-        AmbientSileroVad.fromAssets(instrumentation.targetContext).use { detector ->
-            for (offset in source.indices step AmbientVadGate.FRAME_SAMPLES * 2) {
-                val frame = source.copyOfRange(offset, minOf(source.size, offset + AmbientVadGate.FRAME_SAMPLES * 2))
-                val probability = detector.probability(frame)
-                if (offset < silenceBytes) assertTrue("Silence cannot become speech", probability < 0.5f)
-                run = if (probability >= 0.5f) run + 1 else 0
-                strongestRun = maxOf(strongestRun, run)
-                gate.accept(frame, probability)
+    fun dictationNeedsAudioInputWithoutABackgroundMicrophoneService() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val info = context.packageManager.getPackageInfo(
+            context.packageName, PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES,
+        )
+        val permissions = info.requestedPermissions.orEmpty()
+        assertTrue(Manifest.permission.RECORD_AUDIO in permissions)
+        assertFalse("android.permission.FOREGROUND_SERVICE_MICROPHONE" in permissions)
+        if (Build.VERSION.SDK_INT >= 30) {
+            assertFalse(info.services.orEmpty().any {
+                (it.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
+            })
+        }
+    }
+
+    @Test
+    fun russianSpeechAtSampleZeroSurvivesFramesShorterThanTheDecoderWindow() {
+        installSpeechFixture()
+        val speech = russianDictationPcm()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val text = TinyAsr.stream(context) { push ->
+            // 10 ms chunks cross both internal frame boundaries.
+            for (offset in speech.indices step 320) {
+                push(speech.copyOfRange(offset, minOf(offset + 320, speech.size)))
             }
-            gate.finish()
         }
-        assertTrue("The actual graph must find sustained synthetic speech", strongestRun >= 3)
-        assertTrue(clips.isNotEmpty())
-        assertEquals(source.size / 2L, gate.capturedSamples)
-        assertTrue(clips.first().startSample > 0)
-        assertTrue(clips.last().startSample + clips.last().pcm.size / 2 < source.size / 2)
-        assertTrue(clips.sumOf { it.pcm.size } < source.size - silenceBytes)
-        clips.forEach { clip ->
-            val offset = clip.startSample.toInt() * 2
-            assertArrayEquals(source.copyOfRange(offset, offset + clip.pcm.size), clip.pcm)
-        }
+        assertTrue("Lost the first word of the synthetic sentence: $text", text.startsWith("Привет", ignoreCase = true))
     }
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)

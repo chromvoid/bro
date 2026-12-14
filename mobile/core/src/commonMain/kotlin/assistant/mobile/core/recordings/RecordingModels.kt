@@ -53,6 +53,7 @@ data class Recording(
     @SerialName("received_at") val receivedAt: String,
     val state: String,
     val transcription: RecordingSummary,
+    @SerialName("audio_on_device") val audioOnDevice: Boolean = false,
 ) {
     override fun toString(): String = "Recording(id=$id, audio=redacted, transcription=redacted)"
 }

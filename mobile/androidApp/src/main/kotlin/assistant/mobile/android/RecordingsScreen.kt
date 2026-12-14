@@ -235,7 +235,7 @@ private fun RecordingDetail(recording: Recording, state: RecordingsState, contro
         } else StatusMessage(recordingTranscriptStatus(transcript.status), "recording_transcript_status")
         if (transcript.status == TranscriptStatus.Failed)
             ErrorMessage(recordingTranscriptError(transcript.errorCode), "recording_transcript_error")
-        if (transcript.status in setOf(TranscriptStatus.Failed, TranscriptStatus.Empty) && confirmation == null)
+        if (!recording.audioOnDevice && transcript.status in setOf(TranscriptStatus.Failed, TranscriptStatus.Empty) && confirmation == null)
             OutlinedButton(onClick = { onConfirmation(RecordingMutation.Retry) }, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("recording_retry")) { Text(localized(GeneratedStrings.Recordings.retry)) }
     }
@@ -244,6 +244,7 @@ private fun RecordingDetail(recording: Recording, state: RecordingsState, contro
     confirmation?.let { kind ->
         Column(Modifier.testTag("recording_confirmation"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val message = when {
+                kind == RecordingMutation.Delete && recording.audioOnDevice -> GeneratedStrings.Recordings.deleteLocalConfirm
                 kind == RecordingMutation.Delete -> GeneratedStrings.Recordings.deleteConfirm
                 state.transcript?.retryMayRepeat == true -> GeneratedStrings.Recordings.retryRepeatConfirm
                 else -> GeneratedStrings.Recordings.retryConfirm
@@ -293,6 +294,16 @@ private fun RecordingPlayer(controller: RecordingsController, recording: Recordi
     LaunchedEffect(player, visible, enabled) {
         if (!visible || !enabled) { request?.cancel(); request = null; player.clear() }
     }
+    var localAvailable by remember(lease, recording.id) { mutableStateOf<Boolean?>(null) }
+    if (recording.audioOnDevice) {
+        LaunchedEffect(lease, recording.id) {
+            localAvailable = try { controller.playback(recording.id) != null }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+        }
+        if (localAvailable == false) StatusMessage(GeneratedStrings.Recordings.audioOnDevice)
+        if (localAvailable != true) return
+    }
     val load: (Boolean) -> Unit = { fallback ->
         request?.cancel()
         onBeforePlayback()
@@ -302,7 +313,7 @@ private fun RecordingPlayer(controller: RecordingsController, recording: Recordi
             try {
                 val audio = controller.playback(recording.id, fallback)
                 if (audio == null) player.failed()
-                else player.play(audio.bytes, canUseCompatible = !fallback)
+                else player.play(audio.bytes, canUseCompatible = !fallback && !recording.audioOnDevice)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { player.failed() }
         }

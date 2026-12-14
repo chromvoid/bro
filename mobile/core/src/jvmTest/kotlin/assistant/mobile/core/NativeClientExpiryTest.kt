@@ -1,7 +1,5 @@
 package assistant.mobile.core
 
-import assistant.mobile.core.LiveSocketFactory
-import assistant.mobile.core.dictation.FakeLiveSocket
 
 import assistant.mobile.core.journal.Draft
 import assistant.mobile.core.journal.JournalStore
@@ -62,7 +60,6 @@ class NativeClientExpiryTest {
                 override suspend fun refetchAll(lease: SessionLease) = Unit
                 override suspend fun invalidate(lease: SessionLease, invalidation: EventInvalidation) = Unit
             },
-            liveSockets = LiveSocketFactory { _, listener -> FakeLiveSocket(listener) },
             clockMs = { testScheduler.currentTime },
         )
         try {

@@ -8,24 +8,18 @@ import assistant.mobile.core.dictation.DictationPreparationResult
 internal class NativeDictationAudioGate(
     private val source: DictationAudioSource,
     private val callOwnsMicrophone: () -> Boolean,
-    private val claim: (Boolean) -> Unit,
     private val stopPlayback: () -> Unit,
+    private val modelReady: () -> Boolean,
 ) : DictationAudioSource, AutoCloseable {
     private var generation = 0L
 
     override suspend fun prepare(): DictationPreparationResult {
         if (callOwnsMicrophone()) return DictationPreparationResult.Unavailable(DictationProblem.AUDIO_FOCUS)
+        if (!modelReady()) return DictationPreparationResult.Unavailable(DictationProblem.MODEL_PENDING)
         val attempt = ++generation
-        claim(true)
-        var prepared = false
-        try {
-            val preparation = source.prepare()
-            if (attempt != generation || callOwnsMicrophone()) return DictationPreparationResult.Unavailable(DictationProblem.AUDIO_FOCUS)
-            prepared = preparation == DictationPreparationResult.Ready
-            return preparation
-        } finally {
-            if (!prepared && attempt == generation) claim(false)
-        }
+        val preparation = source.prepare()
+        if (attempt != generation || callOwnsMicrophone()) return DictationPreparationResult.Unavailable(DictationProblem.AUDIO_FOCUS)
+        return preparation
     }
 
     override fun start(onFrame: (ByteArray, Float) -> Unit, onInterrupted: (DictationProblem) -> Unit) {
@@ -34,14 +28,10 @@ internal class NativeDictationAudioGate(
             onInterrupted(DictationProblem.AUDIO_FOCUS)
             return
         }
-        val attempt = ++generation
-        claim(true)
+        ++generation
         stopPlayback()
         try {
-            source.start(onFrame) { problem ->
-                if (attempt == generation) claim(false)
-                onInterrupted(problem)
-            }
+            source.start(onFrame, onInterrupted)
         } catch (failure: Exception) {
             release()
             throw failure
@@ -50,12 +40,12 @@ internal class NativeDictationAudioGate(
 
     override fun stop() {
         ++generation
-        try { source.stop() } finally { claim(false) }
+        source.stop()
     }
 
     override fun release() {
         ++generation
-        try { source.release() } finally { claim(false) }
+        source.release()
     }
 
     override fun close() {

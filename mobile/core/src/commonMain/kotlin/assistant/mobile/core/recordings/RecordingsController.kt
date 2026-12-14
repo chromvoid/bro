@@ -1,5 +1,6 @@
 package assistant.mobile.core.recordings
 
+import assistant.mobile.core.AccountNamespace
 import assistant.mobile.core.GeneratedStrings
 import assistant.mobile.core.HttpOutcome
 import assistant.mobile.core.LocalizedString
@@ -30,6 +31,8 @@ class RecordingsController(
     scope: CoroutineScope,
     private val sessions: SessionManager,
     private val http: NativeHttpClient,
+    private val localAudio: suspend (AccountNamespace, String) -> ByteArray? = { _, _ -> null },
+    private val deleteLocal: suspend (AccountNamespace, String) -> Unit = { _, _ -> },
 ) {
     private val mutableState = MutableStateFlow<RecordingsState?>(null)
     val state: StateFlow<RecordingsState?> = mutableState.asStateFlow()
@@ -165,6 +168,8 @@ class RecordingsController(
             val revision = generation
             val current = state.value ?: return false
             if (!owned(lease, revision) || current.busy || current.mutationUnknown || current.items.none { it.id == id }) return false
+            val local = current.items.first { it.id == id }.audioOnDevice
+            if (local && kind == RecordingMutation.Retry) return false
             change(lease, revision) { copy(busy = true, mutationError = null, mutationUnknown = false) }
             try {
                 val reply = when (kind) {
@@ -185,6 +190,14 @@ class RecordingsController(
                     return false
                 }
                 if (kind == RecordingMutation.Delete) {
+                    if (local) {
+                        try { deleteLocal(lease.namespace, id) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) {
+                            change(lease, revision) { copy(mutationError = GeneratedStrings.Recordings.localDeleteFailed) }
+                            return false
+                        }
+                    }
                     change(lease, revision) { copy(items = items.filterNot { it.id == id },
                         selectedId = selectedId?.takeIf { it != id }, transcript = transcript?.takeIf { it.id != id }) }
                     refresh()
@@ -200,6 +213,11 @@ class RecordingsController(
         val revision = generation
         val item = state.value?.items?.firstOrNull { it.id == id } ?: return null
         if (!owned(lease, revision)) return null
+        if (item.audioOnDevice) {
+            if (compatible) return null
+            val bytes = localAudio(lease.namespace, id) ?: return null
+            return if (owned(lease, revision)) recordingAudio(bytes, item.format.mime, item.format) else null
+        }
         val path = "/v1/ambient-audio/batches/$id" + if (compatible) "/playback?format=wav" else ""
         val reply = http.request("GET", path, lease = lease)
         if (!owned(lease, revision) || denied(lease, revision, reply)) return null

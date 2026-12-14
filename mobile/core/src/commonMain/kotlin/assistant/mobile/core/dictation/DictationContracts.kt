@@ -1,9 +1,5 @@
 package assistant.mobile.core.dictation
 
-import assistant.mobile.core.NativeJson
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
 const val DICTATION_SAMPLE_RATE = 16_000
 const val DICTATION_BYTES_PER_SECOND = DICTATION_SAMPLE_RATE * 2
 const val DICTATION_MAX_SECONDS = 120
@@ -16,7 +12,7 @@ enum class DictationPhase {
 }
 
 enum class DictationProblem {
-    PERMISSION_DENIED, PERMISSION_REVOKED, UNAVAILABLE, DEVICE, BACKGROUNDED, AUDIO_FOCUS,
+    PERMISSION_DENIED, PERMISSION_REVOKED, UNAVAILABLE, MODEL_PENDING, DEVICE, BACKGROUNDED, AUDIO_FOCUS,
     CONNECTION, NOT_CONFIGURED, NO_ACCESS, AUTH_REQUIRED, SESSION_EXPIRED, APPLICATION_LIMIT,
     PROVIDER_LIMIT, TIMEOUT, PROVIDER_ERROR, INVALID_AUDIO, SECRET_UNAVAILABLE,
     EXECUTION_DISABLED, BUSY, LIMIT, TOO_LONG, SERVER, BACKLOG, NOT_RECOGNIZED,
@@ -29,7 +25,6 @@ data class DictationState(
     val elapsedSeconds: Int = 0,
     val problem: DictationProblem? = null,
     val finalText: String? = null,
-    val transcriptionId: String? = null,
     val draftPreserved: Boolean = false,
     val reachedLimit: Boolean = false,
     val canRetry: Boolean = false,
@@ -56,7 +51,7 @@ sealed interface DictationPreparationResult {
     data class Unavailable(val problem: DictationProblem) : DictationPreparationResult
 }
 
-/** Permission is requested by prepare; capture starts before server readiness. */
+/** Permission is requested by prepare; capture starts before decoder readiness. */
 interface DictationAudioSource {
     suspend fun prepare(): DictationPreparationResult
     /** Callbacks run on the controller's dispatcher; PCM is mono PCM16LE at 16 kHz. */
@@ -67,22 +62,17 @@ interface DictationAudioSource {
     fun release()
 }
 
-/** One recording's local speech verdict. Inference must never block capture or the caller. */
-interface DictationSpeechDetector {
-    /** Enqueue immutable mono PCM16LE at 16 kHz without waiting for inference. */
-    fun accept(pcm: ByteArray)
-    /** Drain every queued frame off the UI thread and report at least 250 ms of speech. */
-    suspend fun finish(): Boolean
-    /** Drop queued audio and release the detector without waiting for inference. */
-    fun cancel()
+fun interface DictationSessionFactory {
+    fun startDictation(listener: DictationSessionListener): DictationSession
 }
 
 interface DictationSessionListener {
-    fun text(value: String)
-    fun failed()
+    fun ready()
+    fun partial(text: String)
+    fun completed(text: String)
+    fun failed(problem: DictationProblem)
 }
 
-/** A recording on the shared live connection; cancel leaves that connection open. */
 interface DictationSession {
     val queuedBytes: Long
     fun sendPcm(bytes: ByteArray): Boolean
@@ -98,39 +88,3 @@ data class DictationLatency(
     val finalDeliveryMillis: Long,
     val clientAddedMillis: Long,
 )
-
-@Serializable
-internal data class DictationWireMessage(
-    val type: String,
-    val id: String? = null,
-    val text: String? = null,
-    @SerialName("sample_rate") val sampleRate: Int? = null,
-    @SerialName("transcription_id") val transcriptionId: String? = null,
-    val error: String? = null,
-) {
-    override fun toString(): String = "DictationWireMessage(type=$type, content=redacted)"
-}
-
-internal fun decodeDictationMessage(value: String): DictationWireMessage {
-    require(value.length <= 32_000)
-    return NativeJson.decodeFromString<DictationWireMessage>(value)
-}
-
-/** These are machine-defined server error codes; no transcript meaning is interpreted here. */
-internal fun dictationServerProblem(code: String?): DictationProblem = when (code) {
-    "transcript_too_long", "too_long" -> DictationProblem.TOO_LONG
-    "asr_busy", "busy" -> DictationProblem.BUSY
-    "limit_exceeded", "application_limit" -> DictationProblem.APPLICATION_LIMIT
-    "not_configured" -> DictationProblem.NOT_CONFIGURED
-    "no_access" -> DictationProblem.NO_ACCESS
-    "auth_required" -> DictationProblem.AUTH_REQUIRED
-    "session_expired" -> DictationProblem.SESSION_EXPIRED
-    "provider_limit" -> DictationProblem.PROVIDER_LIMIT
-    "timeout" -> DictationProblem.TIMEOUT
-    "connection", "asr_interrupted" -> DictationProblem.CONNECTION
-    "provider_error" -> DictationProblem.PROVIDER_ERROR
-    "invalid_audio" -> DictationProblem.INVALID_AUDIO
-    "secret_unavailable" -> DictationProblem.SECRET_UNAVAILABLE
-    "execution_disabled" -> DictationProblem.EXECUTION_DISABLED
-    else -> DictationProblem.SERVER
-}

@@ -34,7 +34,7 @@ data class AmbientBinding(
         deviceId == other.deviceId && expiresInstant == other.expiresInstant
 }
 
-data class AmbientReceipt(val id: String, val sha256: String, val stored: Boolean = true)
+data class AmbientReceipt(val id: String, val sha256: String, val stored: Boolean = true, val expiresAt: Instant? = null)
 
 object AmbientContract {
     private val json = Json
@@ -81,7 +81,7 @@ object AmbientContract {
         }.filterNotNull().toSet().takeIf { it.any { format -> format != AmbientAudioFormat.WAV } }
     } catch (_: Exception) { null }
 
-    /** Only a durable receipt for the exact segment and hash permits deleting local audio. */
+    /** A durable receipt confirms the submitted text and the archive retention deadline. */
     fun parseReceipt(body: String): AmbientReceipt? = try {
         val value = json.parseToJsonElement(body) as JsonObject
         val id = string(value, "id")
@@ -89,7 +89,9 @@ object AmbientContract {
         val stored = value["stored"] as? JsonPrimitive
         if (!value.keys.containsAll(setOf("id", "sha256", "stored")) || !isUuid(id) || !isSha256(sha256) ||
             stored == null || stored.isString || stored.booleanOrNull != true) null
-        else AmbientReceipt(id, sha256)
+        else AmbientReceipt(id, sha256, expiresAt = value["expires_at"]?.takeUnless {
+            it == kotlinx.serialization.json.JsonNull
+        }?.let { Instant.parse(string(value, "expires_at")) })
     } catch (_: Exception) { null }
 
     private fun string(value: JsonObject, key: String): String =

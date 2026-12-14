@@ -7,22 +7,10 @@ import org.junit.Test
 
 class AmbientAccountPolicyTest {
     @Test
-    fun signingOutOrSwitchingWhileIdleWithNothingQueuedIsNotAnEndedSession() {
-        assertNull(AmbientAccountPolicy.afterChange(interrupted = false, queuedBatches = 0))
-    }
-
-    @Test
-    fun aStoppedRecordingOrAudioLeftBehindIsReported() {
-        assertEquals("not_authenticated", AmbientAccountPolicy.afterChange(interrupted = true, queuedBatches = 0))
-        assertEquals("not_authenticated", AmbientAccountPolicy.afterChange(interrupted = false, queuedBatches = 3))
-    }
-
-    @Test
-    fun theSameAccountConfirmedClearsOnlyAStaleSessionErrorOfAnIdleRecorder() {
-        assertNull(AmbientAccountPolicy.afterConfirmed("not_authenticated", recording = false))
-        assertEquals("not_authenticated", AmbientAccountPolicy.afterConfirmed("not_authenticated", recording = true))
-        assertEquals("permission_denied", AmbientAccountPolicy.afterConfirmed("permission_denied", recording = false))
-        assertNull(AmbientAccountPolicy.afterConfirmed(null, recording = false))
+    fun confirmingTheSameAccountClearsOnlyAStaleSessionError() {
+        assertNull(AmbientAccountPolicy.afterConfirmed("not_authenticated"))
+        assertEquals("server_rejected", AmbientAccountPolicy.afterConfirmed("server_rejected"))
+        assertNull(AmbientAccountPolicy.afterConfirmed(null))
     }
 
     @Test

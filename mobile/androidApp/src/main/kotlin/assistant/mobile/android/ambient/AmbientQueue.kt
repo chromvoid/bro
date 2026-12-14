@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.encodeToJsonElement
 
 class QueueFullException : IOException("The ambient audio queue is full")
@@ -36,7 +38,18 @@ data class QueuedBatch(
     val format: AmbientAudioFormat = AmbientAudioFormat.WAV,
     @SerialName("encoded_sample_count") val encodedSampleCount: Long? = null,
     @SerialName("encoded_sample_rate") val encodedSampleRate: Int? = null,
+    val transcript: String? = null,
 ) {
+    // The digest used for syncing covers only this JSON. The audio hash never leaves storage.
+    fun transcriptBody(): ByteArray = buildJsonObject {
+        put("text", transcript)
+        put("frames", sampleCount)
+        put("format", format.id)
+    }.toString().encodeToByteArray()
+
+    val transcriptHash: String get() = digest(transcriptBody())
+
+    override fun toString() = "QueuedBatch(id=$id, content=redacted)"
     val durationMillis: Long get() = sampleCount * 1_000 / AmbientWav.SAMPLE_RATE
 }
 
@@ -54,6 +67,9 @@ class AmbientQueue internal constructor(
 ) {
     constructor(directory: File, maxBytes: Long = DEFAULT_MAX_BYTES) : this(directory, maxBytes, { it.readBytes() })
 
+    private val archive = File(directory, "archive")
+    private var archiveSize: Long? = null
+    private var nextExpiry = Long.MAX_VALUE
     private val json = Json { encodeDefaults = true }
     private val lock = locks.computeIfAbsent(directory.canonicalPath) { Any() }
     private val verified = mutableMapOf<String, VerifiedBatch>()
@@ -77,7 +93,7 @@ class AmbientQueue internal constructor(
     /** Reserve a whole next fragment before starting microphone capture. */
     fun ensureCapacity(reservedBytes: Long = NEXT_SEGMENT_RESERVE_BYTES): Unit = synchronized(lock) {
         require(reservedBytes >= 0)
-        val current = diskBytes()
+        val current = diskBytes() + archiveBytes()
         if (reservedBytes > maxBytes || current > maxBytes - reservedBytes) throw QueueFullException()
     }
 
@@ -100,14 +116,15 @@ class AmbientQueue internal constructor(
         sourcePcmSampleCount: Long,
         format: AmbientAudioFormat,
         encodedBytes: ByteArray,
+        transcript: String? = null,
     ): QueuedBatch = synchronized(lock) {
         require(format != AmbientAudioFormat.WAV) { "A compressed format is required" }
-        enqueueAudio(binding, sessionId, sequence, startedAt, sourcePcmSampleCount, format, encodedBytes)
+        enqueueAudio(binding, sessionId, sequence, startedAt, sourcePcmSampleCount, format, encodedBytes, transcript)
     }
 
     private fun enqueueAudio(
         binding: AmbientBinding, sessionId: String, sequence: Long, startedAt: String,
-        sourceSamples: Long, format: AmbientAudioFormat, bytes: ByteArray,
+        sourceSamples: Long, format: AmbientAudioFormat, bytes: ByteArray, transcript: String? = null,
     ): QueuedBatch {
         require(AmbientContract.isUuid(sessionId) && sequence >= 0) { "Invalid capture session" }
         require(sourceSamples in 1..AmbientAudioFormat.MAX_SOURCE_SAMPLES)
@@ -122,7 +139,7 @@ class AmbientQueue internal constructor(
         val compressed = format != AmbientAudioFormat.WAV
         val batch = QueuedBatch(id, sessionId, sequence, started, digest(bytes), bytes.size.toLong(), sourceSamples, binding,
             if (compressed) 2 else 1, format,
-            if (compressed) info.encodedSampleCount else null, if (compressed) info.encodedSampleRate else null)
+            if (compressed) info.encodedSampleCount else null, if (compressed) info.encodedSampleRate else null, transcript)
         val serialized = json.encodeToJsonElement(batch) as JsonObject
         // Continue producing the old manifest shape for the compatibility PCM entry point.
         val manifest = (if (compressed) serialized else JsonObject(serialized.filterKeys {
@@ -130,7 +147,7 @@ class AmbientQueue internal constructor(
         })).toString().toByteArray(Charsets.UTF_8)
         // The new binding is written after commit; reserve its temporary copy as well.
         val bindingBytes = json.encodeToString(binding).toByteArray(Charsets.UTF_8)
-        ensureCapacity(bytes.size.toLong() + manifest.size + bindingBytes.size)
+        ensureCapacity(bytes.size.toLong() + manifest.size + bindingBytes.size + 20L)
         val partial = File(directory, "$id.partial")
         if (!partial.mkdir()) throw IOException("Cannot begin ambient queue write")
         writeSynced(File(partial, format.fileName), bytes)
@@ -167,19 +184,77 @@ class AmbientQueue internal constructor(
         return audioFile(batch)
     }
 
-    /** False leaves the data untouched, including unknown IDs and mismatching hashes. */
-    fun acknowledge(id: String, sha256: String): Boolean = synchronized(lock) {
+    private fun ownerDirectory(origin: String, user: String) =
+        File(archive, digest("$origin/$user".encodeToByteArray()))
+
+    fun expireRecordings() {
+        synchronized(lock) { archiveBytes() }
+    }
+
+    /** Called on the writer, never on capture. Only synced audio can expire here. */
+    private fun archiveBytes(): Long {
+        val now = System.currentTimeMillis()
+        archiveSize?.let { if (now < nextExpiry) return it }
+        var size = 0L
+        nextExpiry = Long.MAX_VALUE
+        for (owner in archive.listFiles().orEmpty()) {
+            for (folder in owner.listFiles().orEmpty()) {
+                val expiry = File(folder, "expires").readText().toLong()
+                if (expiry <= now) {
+                    if (!folder.deleteRecursively()) throw IOException("Cannot expire local recording")
+                } else {
+                    nextExpiry = minOf(nextExpiry, expiry)
+                    size += folder.listFiles().orEmpty().sumOf { it.length() }
+                }
+            }
+        }
+        archiveSize = size
+        return size
+    }
+
+    /** Move the complete clip atomically. A lost ACK replays only the same transcript. */
+    fun acknowledge(id: String, sha256: String, expiresAt: Instant? = null): Boolean = synchronized(lock) {
         if (!AmbientContract.isUuid(id) || !AmbientContract.isSha256(sha256)) return@synchronized false
-        val batchDirectory = File(directory, id)
-        if (!batchDirectory.exists()) return@synchronized false
-        val batch = readBatch(batchDirectory, force = true)
-        if (batch.sha256 != sha256) return@synchronized false
-        // A death during removal must never leave a half-removed committed segment.
-        val acknowledged = File(directory, "$id$ACKNOWLEDGED_SUFFIX")
-        Files.move(batchDirectory.toPath(), acknowledged.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        val folder = File(directory, id)
+        if (!folder.exists()) return@synchronized false
+        val batch = readBatch(folder, force = true)
+        if (batch.transcriptHash != sha256) return@synchronized false
+        val owner = ownerDirectory(batch.binding.origin, batch.binding.userId)
+        check(owner.isDirectory || owner.mkdirs())
+        val expiry = expiresAt?.toEpochMilli() ?: Long.MAX_VALUE
+        writeSynced(File(folder, "expires"), expiry.toString().encodeToByteArray())
+        val size = folder.listFiles().orEmpty().sumOf { it.length() }
+        Files.move(folder.toPath(), File(owner, id).toPath(), StandardCopyOption.ATOMIC_MOVE)
+        archiveSize = archiveSize?.plus(size)
+        nextExpiry = minOf(nextExpiry, expiry)
         verified.remove(id)
-        if (!acknowledged.deleteRecursively()) throw IOException("Cannot remove acknowledged ambient audio")
         true
+    }
+
+    fun localAudio(origin: String, user: String, id: String): ByteArray? = synchronized(lock) {
+        require(AmbientContract.isUuid(id))
+        val folder = File(ownerDirectory(origin, user), id)
+        if (!folder.isDirectory || File(folder, "expires").readText().toLong() <= System.currentTimeMillis())
+            return@synchronized null
+        val batch = readBatch(folder)
+        verified.remove(id)
+        require(batch.binding.origin == origin && batch.binding.userId == user)
+        val audio = readAudio(File(folder, batch.format.fileName))
+        require(digest(audio) == batch.sha256)
+        audio
+    }
+
+    fun deleteLocal(origin: String, user: String, id: String) = synchronized(lock) {
+        require(AmbientContract.isUuid(id))
+        val folder = File(ownerDirectory(origin, user), id)
+        archiveSize = null
+        if (folder.exists() && !folder.deleteRecursively()) throw IOException("Cannot remove local recording")
+    }
+
+    fun clearArchive(origin: String, user: String) = synchronized(lock) {
+        val owner = ownerDirectory(origin, user)
+        archiveSize = null
+        if (owner.exists() && !owner.deleteRecursively()) throw IOException("Cannot clear local recordings")
     }
 
     fun rememberBinding(binding: AmbientBinding): Unit = synchronized(lock) {
@@ -244,6 +319,7 @@ class AmbientQueue internal constructor(
             else json.decodeFromString<QueuedBatch>(manifest.readText(Charsets.UTF_8))
         require(batch.id == folder.name && AmbientContract.isUuid(batch.sessionId) && batch.sequence >= 0)
         require(AmbientContract.isSha256(batch.sha256) && Instant.parse(batch.startedAt).toString() == batch.startedAt)
+        require((batch.transcript?.length ?: 0) <= 4000)
         require(batch.sampleCount in 1..AmbientAudioFormat.MAX_SOURCE_SAMPLES)
         require((batch.version == 1 && batch.format == AmbientAudioFormat.WAV && batch.encodedSampleCount == null && batch.encodedSampleRate == null) ||
             (batch.version == 2 && batch.format != AmbientAudioFormat.WAV && batch.encodedSampleCount != null && batch.encodedSampleRate != null))
@@ -281,9 +357,9 @@ class AmbientQueue internal constructor(
         return FileStamp(attributes.size(), attributes.lastModifiedTime(), attributes.fileKey()?.toString())
     }
 
-    private fun children(): List<File> = directory.listFiles()?.toList() ?: throw IOException("Cannot read ambient queue")
+    private fun children(): List<File> = directory.listFiles()?.filter { it != archive } ?: throw IOException("Cannot read ambient queue")
 
-    private fun diskBytes(): Long = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    private fun diskBytes(): Long = directory.walkTopDown().onEnter { it != archive }.filter { it.isFile }.sumOf { it.length() }
 
     private fun writeSynced(file: File, bytes: ByteArray) {
         FileOutputStream(file).use { stream -> stream.write(bytes); stream.fd.sync() }
@@ -296,10 +372,10 @@ class AmbientQueue internal constructor(
         private const val BINDING_NAME = "binding.json"
         private const val BINDING_PARTIAL = "binding.json.partial"
         private const val ACKNOWLEDGED_SUFFIX = ".acknowledged"
-        private const val MAX_MANIFEST_BYTES = 16_384L
+        private const val MAX_MANIFEST_BYTES = 32_768L
         private val locks = ConcurrentHashMap<String, Any>()
-
-        private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-            .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 }
+
+private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
+    .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }

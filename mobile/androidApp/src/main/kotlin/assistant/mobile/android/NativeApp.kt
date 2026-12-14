@@ -465,7 +465,6 @@ private fun SignedInApp(
     val authState by auth.state.collectAsStateWithLifecycle()
     val identity by sessions.identity.collectAsStateWithLifecycle()
     val ambientState = ambient?.state?.collectAsStateWithLifecycle()?.value
-    var ambientControlsOpen by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     val observedPlugins by plugins.state.collectAsStateWithLifecycle()
@@ -529,8 +528,6 @@ private fun SignedInApp(
             onSectionNavigationHandled(request)
         }
     }
-    if (ambient != null) AmbientControlHost(ambient, ambientControlsOpen,
-        onDismiss = { ambientControlsOpen = false }, onSignIn = { ambientControlsOpen = false })
     val writableRing = ring.takeIf { identity?.scopes?.contains("personal.write") == true }
     RingScreenLifecycle(writableRing, showDevices || backStack.lastOrNull() == Destination.Section(FamilyScreen.Devices))
     val fixAssistantAccess = onAssistantAccess.takeIf { identity?.systemAdmin == true }
@@ -801,10 +798,12 @@ private fun SignedInApp(
                                     onAddWeight = { backStack.add(Destination.PersonalEntry(openWeight = true)) },
                                     onAddTimer = { backStack.add(Destination.TimerNew) },
                                     onRefreshAttention = attention::refresh,
-                                    ambientCard = { ambientState?.let { state ->
-                                        TodayAmbientCard(state, onOpenControls = { ambientControlsOpen = true },
-                                            onRecordings = { navigate(FamilyScreen.Recordings) })
-                                    } },
+                                    recordingsCard = {
+                                        if (ambient != null && ambientState != null) {
+                                            TodayRecordingsCard(ambientState, onClearQueue = { ambient.clear() },
+                                                onRecordings = { navigate(FamilyScreen.Recordings) })
+                                        }
+                                    },
                                 )
                             }
                             FamilyScreen.Settings -> SettingsScreen(
@@ -827,9 +826,6 @@ private fun SignedInApp(
                                 onStopPreview = { if (speech.state.value.key == "preview") speech.stop() },
                                 previewPlaying = speechState.active && speechState.key == "preview",
                                 previewProblem = speechState.problem?.let(::speechProblemLabel).takeIf { speechState.key == "preview" },
-                                ambientControls = { ambientState?.let { state ->
-                                    AmbientSettingsCard(state, onOpenControls = { ambientControlsOpen = true })
-                                } },
                             )
                             FamilyScreen.Recordings -> if (recordings != null) RecordingsScreen(recordings, lease,
                                 playbackAllowed = !callState.busy && !dictationState.active, onBeforePlayback = speech::stop)
