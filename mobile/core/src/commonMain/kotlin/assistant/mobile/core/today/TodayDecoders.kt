@@ -17,7 +17,7 @@ fun decodeTodayFood(bytes: ByteArray): TodayFood {
         row.text("date"), row.array("items").isEmpty() && row.array("drafts").isEmpty(),
         energy?.amount("known"), energy?.boolean("complete") ?: true,
         row.objectOrNull("goal")?.amount("calorie_target"), row.amount("remaining_kcal"),
-        row.boolean("remaining_complete") ?: true,
+        row.boolean("remaining_complete") == true,
     )
 }
 
@@ -43,7 +43,7 @@ fun decodeTodayNotifications(bytes: ByteArray): TodayNotifications = TodayNotifi
         val severity = item.text("severity")
         require(severity in setOf("info", "important", "urgent"))
         if (severity != "info" && item.text("state") == "active" && item.boolean("unread") == true)
-            TodayNotification(item.text("id"), item.text("title")) else null
+            TodayNotification(item.text("id"), item.text("title"), severity == "urgent") else null
     },
 )
 

@@ -46,6 +46,9 @@ class TodayController(
 ) {
     private val mutableState = MutableStateFlow<TodayState?>(null)
     val state: StateFlow<TodayState?> = mutableState.asStateFlow()
+    // Only the countdown observes these ticks. The dashboard changes at the day boundary.
+    private val timerNow = MutableStateFlow(0L)
+    val timerNowMillis: StateFlow<Long> = timerNow.asStateFlow()
     private val visible = MutableStateFlow(false)
     private var boundLease: SessionLease? = null
     private val locks = TodayCard.entries.associateWith { Mutex() }
@@ -67,13 +70,13 @@ class TodayController(
                             delay(500)
                             bind(lease, sessions.identity.value)
                             val snapshot = state.value
-                            val timerNow = snapshot?.timerNowMillis ?: timerClockMs()
+                            val timerNow = timerNowMillis.value
                             val expired = snapshot?.timers?.data?.let { timers ->
                                 timers.items.any { it.remaining(timers.readAtMillis, timerNow) == 0L }
                             } == true
                             if (!expired) expiredReadAt = null
                             else if (expiredReadAt == null) expiredReadAt = timerNow + 2000
-                            else if (timerNow >= expiredReadAt && snapshot?.timers?.loading != true) {
+                            else if (timerNow >= expiredReadAt && snapshot.timers?.loading != true) {
                                 // Zero is only a display value. The server decides whether it fired.
                                 expiredReadAt = timerNow + 2000
                                 launch { refreshCard(TodayCard.Timers) }
@@ -194,10 +197,12 @@ class TodayController(
         val day = todayIn(identity.timezone, now)
         val before = state.value?.takeIf { boundLease === lease }
         boundLease = lease
-        val next = before ?: TodayState(lease.namespace, day, identity.timezone, now, identity.scopes, identity.locale)
+        val next = before ?: TodayState(lease.namespace, day, identity.timezone, identity.scopes, identity.locale)
         val shifted = next.day != day || next.timezone != identity.timezone
-        mutableState.value = project(next.copy(day = day, timezone = identity.timezone, nowMillis = now,
-            locale = identity.locale, timerNowMillis = timerClockMs(),
+        timerNow.value = timerClockMs()
+        if (before != null && !shifted && before.scopes == identity.scopes && before.locale == identity.locale) return
+        mutableState.value = project(next.copy(day = day, timezone = identity.timezone,
+            locale = identity.locale,
             food = if (shifted) null else next.food,
             tasks = if (shifted) null else next.tasks,
             personal = if (shifted) null else next.personal,

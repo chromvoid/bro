@@ -36,10 +36,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +96,7 @@ internal fun FoodScreen(
     onOpenAssistant: () -> Unit,
     onOpenStats: () -> Unit,
     initialDate: String? = null,
+    openAdd: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val observed by controller.state.collectAsStateWithLifecycle()
@@ -121,6 +124,15 @@ internal fun FoodScreen(
         onDispose {
             owner.lifecycle.removeObserver(observer)
             controller.deactivate()
+        }
+    }
+    var addOpened by rememberSaveable(lease.namespace, initialDate, openAdd) { mutableStateOf(false) }
+    LaunchedEffect(state?.selectedDay, state?.canRead, state?.canWrite, state?.busy, openAdd) {
+        if (!openAdd || addOpened) return@LaunchedEffect
+        val current = state ?: return@LaunchedEffect
+        if (current.canRead && current.canWrite && !current.busy && current.selectedDay == initialDate) {
+            addOpened = true
+            if (controller.additions.value?.open != true) controller.openAdd()
         }
     }
     Column(modifier.fillMaxSize()) {

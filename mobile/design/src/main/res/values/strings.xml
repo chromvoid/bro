@@ -718,6 +718,24 @@
     <string name="today_attention_text_form_2">"%1$s операций ждут проверки: ответ сервера не дошёл."</string>
     <string name="today_open" formatted="false">"Открыть"</string>
     <string name="today_quick" formatted="false">"Быстрые действия"</string>
+    <string name="today_add" formatted="false">"Добавить"</string>
+    <string name="today_add_food" formatted="false">"Еду"</string>
+    <string name="today_add_task" formatted="false">"Дело"</string>
+    <string name="today_create_task" formatted="false">"Создать дело"</string>
+    <string name="today_create_timer" formatted="false">"Создать таймер"</string>
+    <string name="today_summary" formatted="false">"За день"</string>
+    <string name="today_important" formatted="false">"Важное"</string>
+    <string name="today_urgent" formatted="false">"Срочно"</string>
+    <string name="today_review" formatted="false">"Проверить"</string>
+    <string name="today_quiet" formatted="false">"Пока пусто"</string>
+    <string name="today_no_timers" formatted="false">"Нет активных"</string>
+    <string name="today_conflict" formatted="false">"Разные показания"</string>
+    <string name="today_no_entries" formatted="false">"Нет записей"</string>
+    <string name="today_of_steps">"из %1$s"</string>
+    <string name="today_stale" formatted="false">"Устарело"</string>
+    <string name="today_updating" formatted="false">"Обновляем"</string>
+    <string name="today_audio_off" formatted="false">"Фоновая запись выключена"</string>
+    <string name="today_audio_error" formatted="false">"Сбой фоновой записи"</string>
     <string name="today_quick_food" formatted="false">"Еда"</string>
     <string name="today_quick_task" formatted="false">"Задача"</string>
     <string name="today_quick_weight" formatted="false">"Вес"</string>

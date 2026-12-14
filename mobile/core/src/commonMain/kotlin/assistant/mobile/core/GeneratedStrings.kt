@@ -2236,6 +2236,61 @@ object GeneratedStrings {
         val `quick`: LocalizedString get() = LocalizedString(
             key = StringKey("today.quick", "today_quick", emptyList(), 1),
         )
+        val `add`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.add", "today_add", emptyList(), 1),
+        )
+        val `addFood`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.addFood", "today_add_food", emptyList(), 1),
+        )
+        val `addTask`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.addTask", "today_add_task", emptyList(), 1),
+        )
+        val `createTask`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.createTask", "today_create_task", emptyList(), 1),
+        )
+        val `createTimer`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.createTimer", "today_create_timer", emptyList(), 1),
+        )
+        val `summary`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.summary", "today_summary", emptyList(), 1),
+        )
+        val `important`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.important", "today_important", emptyList(), 1),
+        )
+        val `urgent`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.urgent", "today_urgent", emptyList(), 1),
+        )
+        val `review`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.review", "today_review", emptyList(), 1),
+        )
+        val `quiet`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.quiet", "today_quiet", emptyList(), 1),
+        )
+        val `noTimers`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.noTimers", "today_no_timers", emptyList(), 1),
+        )
+        val `conflict`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.conflict", "today_conflict", emptyList(), 1),
+        )
+        val `noEntries`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.noEntries", "today_no_entries", emptyList(), 1),
+        )
+        fun `ofSteps`(`goal`: String): LocalizedString = LocalizedString(
+            key = StringKey("today.ofSteps", "today_of_steps", listOf("goal"), 1),
+            arguments = listOf(`goal`),
+        )
+        val `stale`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.stale", "today_stale", emptyList(), 1),
+        )
+        val `updating`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.updating", "today_updating", emptyList(), 1),
+        )
+        val `audioOff`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.audioOff", "today_audio_off", emptyList(), 1),
+        )
+        val `audioError`: LocalizedString get() = LocalizedString(
+            key = StringKey("today.audioError", "today_audio_error", emptyList(), 1),
+        )
         val `quickFood`: LocalizedString get() = LocalizedString(
             key = StringKey("today.quickFood", "today_quick_food", emptyList(), 1),
         )

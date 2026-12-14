@@ -45,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
@@ -70,9 +72,6 @@ import assistant.mobile.core.LocalizedString
 import assistant.mobile.core.RussianPlural
 import assistant.mobile.design.GeneratedColors
 import assistant.mobile.design.ui.ActionIconButton
-import assistant.mobile.design.ui.AppCardSurface
-import assistant.mobile.design.ui.CardTitle
-import assistant.mobile.design.ui.NavigationRow
 import assistant.mobile.design.ui.Spacing
 import assistant.mobile.design.R as DesignR
 import java.time.Instant
@@ -117,30 +116,35 @@ internal fun TodayAmbientCard(state: AmbientState, onOpenControls: () -> Unit, o
         failure != null -> GeneratedStrings.AmbientAudio.Control.error
         else -> GeneratedStrings.AmbientAudio.Control.idle
     }
-    AppCardSurface(modifier = Modifier.fillMaxWidth().testTag("today_ambient")) {
-        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                if (state.recording || failure != null) AmbientDot(state.recording)
-                CardTitle(localized(GeneratedStrings.AmbientAudio.title), modifier = Modifier.weight(1f))
-                ActionIconButton(
-                    icon = DesignR.drawable.lucide_settings,
-                    contentDescription = localized(GeneratedStrings.AmbientAudio.controls) + ", " + localized(label),
-                    onClick = onOpenControls,
-                    testTag = "today_ambient_controls",
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(localized(if (state.recording) GeneratedStrings.AmbientAudio.recording else GeneratedStrings.AmbientAudio.stopped),
-                    modifier = Modifier.testTag("today_ambient_status").semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                failure?.let { ErrorMessage(ambientErrorMessage(it), "today_ambient_failure") }
-            }
-        }
-        NavigationRow(
-            title = localized(GeneratedStrings.Recordings.title),
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("today_ambient"),
+        verticalAlignment = Alignment.CenterVertically) {
+        ActionIconButton(
+            icon = DesignR.drawable.lucide_audio_lines,
+            contentDescription = localized(GeneratedStrings.Recordings.title),
             onClick = onRecordings,
             testTag = "today_recordings",
-            modifier = Modifier.padding(bottom = Spacing.l),
+        )
+        Box(Modifier.size(10.dp)) {
+            if (state.recording || failure != null) AmbientDot(state.recording)
+        }
+        val status = when {
+            state.recording -> localized(GeneratedStrings.AmbientAudio.recording)
+            failure != null -> stringResource(DesignR.string.today_audio_error)
+            else -> stringResource(DesignR.string.today_audio_off)
+        }
+        Box(Modifier.weight(1f).padding(horizontal = Spacing.s), contentAlignment = Alignment.CenterStart) {
+            // Reserve the full recording disclosure even when the idle message fits on one line.
+            Text(localized(GeneratedStrings.AmbientAudio.recording), Modifier.alpha(0f).clearAndSetSemantics {},
+                style = MaterialTheme.typography.bodyMedium)
+            Text(status, modifier = Modifier.testTag("today_ambient_status").semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (failure != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        ActionIconButton(
+            icon = DesignR.drawable.lucide_settings,
+            contentDescription = localized(label) + (failure?.let { " · " + localized(ambientErrorMessage(it)) } ?: ""),
+            onClick = onOpenControls,
+            testTag = "today_ambient_controls",
         )
     }
 }

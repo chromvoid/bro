@@ -16,6 +16,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -41,6 +42,10 @@ class TodayControllerTest {
             assertEquals("Synthetic today task", state.tasks!!.data!!.items.single().title)
             assertEquals("3200", state.personal!!.data!!.steps.value)
             assertEquals(7, fixture.requests.size)
+            fixture.timerNow = 2_500L
+            advanceTimeBy(501)
+            assertEquals(2_500L, fixture.today.timerNowMillis.value)
+            assertEquals(state, fixture.today.state.value)
             val paths = fixture.requests.associateBy { it.url.encodedPath }
             assertEquals("2026-10-16", paths.getValue("/v1/nutrition/day").url.parameters["date"])
             assertEquals("today", paths.getValue("/v1/tasks/items").url.parameters["view"])
@@ -101,6 +106,24 @@ class TodayControllerTest {
             release.complete(Unit)
             pending.await()
             assertNull(fixture.today.state.value!!.food)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun midnightClearsYesterdayEvenWhenTheNextReadFails() = runTest {
+        val fixture = DashboardFixture(this)
+        try {
+            fixture.start()
+            assertNotNull(fixture.today.state.value!!.food!!.data)
+            fixture.failed = "/v1/nutrition/day"
+            fixture.now += 86_400_000L
+            advanceTimeBy(501)
+            runCurrent()
+            val next = fixture.today.state.value!!
+            assertEquals("2026-10-17", next.day)
+            assertNull(next.food!!.data)
+            assertNotNull(next.food!!.error)
+            assertEquals(next.day, next.personal!!.data!!.date)
         } finally { fixture.close() }
     }
 

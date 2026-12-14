@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +73,13 @@ internal fun TimersScreen(
     modifier: Modifier = Modifier,
     initialTimerId: String? = null,
     initialReminderId: String? = null,
+    createFirst: Boolean = false,
 ) {
     val observed by controller.state.collectAsStateWithLifecycle()
     val state = observed?.takeIf { it.namespace == lease.namespace }
     val scope = rememberCoroutineScope()
-    var minutes by remember(lease.namespace) { mutableStateOf("10") }
-    var label by remember(lease.namespace) { mutableStateOf("") }
+    var minutes by rememberSaveable(lease.namespace) { mutableStateOf("10") }
+    var label by rememberSaveable(lease.namespace) { mutableStateOf("") }
     TimerLifecycle(controller, lease)
     LaunchedEffect(state?.namespace, state?.canWrite, state?.draftReady, state?.draft) {
         if (state?.canWrite == true && state.draftReady && state.draft == null) controller.beginReminder()
@@ -94,6 +96,46 @@ internal fun TimersScreen(
                     current.error?.let { ErrorMessage(it, "timers_error") }
                     if (!current.canRead) UnavailableCard()
                     else {
+                        val empty = current.running.data?.isEmpty() == true && !current.running.loading && current.running.error == null
+                        val creation: @Composable () -> Unit = {
+                            if (current.canWrite) AppCard(testTag = "timer_create") {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    CardTitle(stringResource(DesignR.string.tasks_new_timer))
+                                    if (empty) Text(stringResource(DesignR.string.tasks_timers_empty), style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("timers_empty"))
+                                }
+                                val presetsLabel = stringResource(DesignR.string.tasks_presets)
+                                Row(Modifier.fillMaxWidth().semantics { contentDescription = presetsLabel },
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    TIMER_PRESET_MINUTES.forEach { preset ->
+                                        OutlinedButton(onClick = { scope.launch {
+                                            if (controller.start(preset, label) != null) label = ""
+                                        } }, enabled = !current.busy && current.pending.isEmpty(),
+                                            contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.s),
+                                            modifier = Modifier.weight(1f).testTag("timer_preset_$preset")) {
+                                            Text(stringResource(DesignR.string.tasks_minutes_short, preset.toString()))
+                                        }
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(value = minutes, onValueChange = { minutes = it }, singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        label = { Text(stringResource(DesignR.string.tasks_minutes)) }, enabled = !current.busy,
+                                        modifier = Modifier.width(96.dp).testTag("timer_minutes"))
+                                    OutlinedTextField(value = label, onValueChange = { label = it.take(60) }, singleLine = true,
+                                        label = { Text(stringResource(DesignR.string.tasks_label)) }, enabled = !current.busy,
+                                        modifier = Modifier.weight(1f).testTag("timer_label"))
+                                }
+                                Button(onClick = { minutes.toIntOrNull()?.let { duration -> scope.launch {
+                                    if (controller.start(duration, label) != null) label = ""
+                                } } }, enabled = !current.busy && current.pending.isEmpty() && minutes.toIntOrNull()?.let { it in 1..1440 } == true,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("timer_start")) {
+                                    Text(stringResource(DesignR.string.tasks_start))
+                                }
+                            }
+                        }
+                        if (createFirst) creation()
                         TimerQueryStatus(current.running, "running") { scope.launch { controller.refresh() } }
                         current.running.data.orEmpty().forEach { timer ->
                             TimerObjectTarget(timer.id, initialTimerId) {
@@ -114,7 +156,6 @@ internal fun TimersScreen(
                                 }
                             }
                         }
-                        val empty = current.running.data?.isEmpty() == true && !current.running.loading && current.running.error == null
                         if (!current.canWrite && empty) {
                             Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -124,42 +165,7 @@ internal fun TimersScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("timers_empty"))
                             }
                         }
-                        if (current.canWrite) AppCard(testTag = "timer_create") {
-                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                CardTitle(stringResource(DesignR.string.tasks_new_timer))
-                                if (empty) Text(stringResource(DesignR.string.tasks_timers_empty), style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("timers_empty"))
-                            }
-                            val presetsLabel = stringResource(DesignR.string.tasks_presets)
-                            Row(Modifier.fillMaxWidth().semantics { contentDescription = presetsLabel },
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                TIMER_PRESET_MINUTES.forEach { preset ->
-                                    OutlinedButton(onClick = { scope.launch {
-                                        if (controller.start(preset, label) != null) label = ""
-                                    } }, enabled = !current.busy && current.pending.isEmpty(),
-                                        contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.s),
-                                        modifier = Modifier.weight(1f).testTag("timer_preset_$preset")) {
-                                        Text(stringResource(DesignR.string.tasks_minutes_short, preset.toString()))
-                                    }
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(value = minutes, onValueChange = { minutes = it }, singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    label = { Text(stringResource(DesignR.string.tasks_minutes)) }, enabled = !current.busy,
-                                    modifier = Modifier.width(96.dp).testTag("timer_minutes"))
-                                OutlinedTextField(value = label, onValueChange = { label = it.take(60) }, singleLine = true,
-                                    label = { Text(stringResource(DesignR.string.tasks_label)) }, enabled = !current.busy,
-                                    modifier = Modifier.weight(1f).testTag("timer_label"))
-                            }
-                            Button(onClick = { minutes.toIntOrNull()?.let { duration -> scope.launch {
-                                if (controller.start(duration, label) != null) label = ""
-                            } } }, enabled = !current.busy && current.pending.isEmpty() && minutes.toIntOrNull()?.let { it in 1..1440 } == true,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("timer_start")) {
-                                Text(stringResource(DesignR.string.tasks_start))
-                            }
-                        }
+                        if (!createFirst) creation()
                         TaskHeading(stringResource(DesignR.string.tasks_reminders))
                         TimerQueryStatus(current.reminders, "reminders") { scope.launch { controller.refresh() } }
                         if (current.reminders.data?.isEmpty() == true)

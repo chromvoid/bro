@@ -21,7 +21,7 @@ sealed interface Destination : NavKey {
 
     /** The card's account-local date survives navigation independently of the device clock. */
     @Serializable
-    data class FoodDay(val date: String? = null) : Destination
+    data class FoodDay(val date: String? = null, val openAdd: Boolean = false) : Destination
 
     /** Personal and shared lists use the same task workspace. */
     @Serializable
@@ -32,6 +32,9 @@ sealed interface Destination : NavKey {
 
     @Serializable
     data class SharedProjection(val id: String, val day: String? = null) : Destination
+
+    @Serializable
+    data object TimerNew : Destination
 
     @Serializable
     data class Timer(val id: String) : Destination

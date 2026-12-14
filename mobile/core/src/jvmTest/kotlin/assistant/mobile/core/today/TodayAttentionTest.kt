@@ -33,6 +33,7 @@ class TodayAttentionTest {
         runCurrent()
         assertEquals("b", controller.state.value.namespace?.userId)
         assertTrue(controller.state.value.entries.isEmpty())
+        assertTrue(controller.state.value.loaded)
     }
 }
 

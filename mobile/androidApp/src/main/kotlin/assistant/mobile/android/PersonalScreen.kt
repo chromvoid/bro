@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -125,7 +126,7 @@ internal fun PersonalScreen(
     val scope = rememberCoroutineScope()
     var detail by remember(lease.namespace) { mutableStateOf<PersonalMetric?>(null) }
     var detailFromSource by remember(lease.namespace) { mutableStateOf(false) }
-    var weightOpened by remember(lease.namespace, openWeight) { mutableStateOf(false) }
+    var weightOpened by rememberSaveable(lease.namespace, openWeight) { mutableStateOf(false) }
     var moreOpen by remember(lease.namespace) { mutableStateOf(false) }
     LaunchedEffect(state?.canWrite, openWeight, weightOpened) {
         if (openWeight && !weightOpened && state?.canWrite == true) {

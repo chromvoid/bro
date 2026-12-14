@@ -24,7 +24,7 @@ data class TodayAttentionState(
     val entries: List<TodayAttentionEntry> = emptyList(),
     val loading: Boolean = false,
     val error: LocalizedString? = null,
-    val stale: Boolean = false,
+    val loaded: Boolean = false,
 )
 
 /** Only durable unknown outcomes appear here; opening a row never resends its command. */
@@ -68,13 +68,12 @@ class TodayAttentionController(
                 val scopes = identity.scopes.toSet()
                 // Revocation clears even a previously visible card before another read finishes.
                 val permitted = previous.entries.filter { it.requiredScope in scopes }
-                mutableState.value = previous.copy(entries = permitted, loading = visible, error = null,
-                    stale = visible && permitted.isNotEmpty())
+                mutableState.value = previous.copy(entries = permitted, loading = visible, error = null)
                 if (!visible) return@collectLatest
                 try {
                     observe(lease.namespace).collectLatest { entries ->
                         if (sessions.isCurrent(lease)) mutableState.value = TodayAttentionState(
-                            lease.namespace, todayAttentionEntries(entries, scopes),
+                            lease.namespace, todayAttentionEntries(entries, scopes), loaded = true,
                         )
                     }
                 } catch (cancelled: CancellationException) {
@@ -82,7 +81,6 @@ class TodayAttentionController(
                 } catch (_: Exception) {
                     if (sessions.isCurrent(lease)) mutableState.value = mutableState.value.copy(
                         loading = false, error = GeneratedStrings.Today.cardError,
-                        stale = mutableState.value.entries.isNotEmpty(),
                     )
                 }
             }

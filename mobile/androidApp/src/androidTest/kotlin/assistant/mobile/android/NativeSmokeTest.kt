@@ -3,11 +3,25 @@ package assistant.mobile.android
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -20,6 +34,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -35,11 +50,16 @@ import assistant.mobile.core.StoredAccountDeletion
 import assistant.mobile.core.StoredSession
 import assistant.mobile.core.dictation.DictationProblem
 import assistant.mobile.core.dictation.DictationPreparationResult
+import assistant.mobile.core.ThemePreference
+import assistant.mobile.core.today.TodayCard
+import assistant.mobile.design.NativeTheme
 import assistant.mobile.design.localizedString
 import assistant.mobile.platform.KeystoreSessionSecretStore
 import assistant.mobile.platform.KeystoreDeletionSecretStore
 import assistant.mobile.platform.NativeCorePlatform
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +73,8 @@ import org.junit.runner.RunWith
 import org.junit.rules.TestName
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /** CI emulator only: a synthetic HTTP/SSE fixture and the real client/platform stores. */
@@ -297,6 +319,129 @@ class NativeSmokeTest {
             assertNotSame(loginActivity, signedInActivity)
             compose.waitUntil(10_000) { draws.firstDrawComposed(signedInActivity) != null }
             assertEquals("The first signed-in draw must contain the composed screen", true, draws.firstDrawComposed(signedInActivity))
+        }
+    }
+
+    @Test
+    fun todaySummaryKeepsItsPositionThroughIndependentReads() {
+        server.todayEnabled = true
+        val overview = CountDownLatch(1)
+        server.todayResponse = { path, _ ->
+            if (path == "/v1/personal/overview") overview.await(20, TimeUnit.SECONDS)
+            200
+        }
+        login()
+        val anchors = listOf("today_card_food", "today_card_steps", "today_card_personal", "today_quick",
+            "today_card_timers", "today_card_attention", "today_card_tasks")
+        val samples = anchors.associateWith { mutableListOf<Float>() }
+        // positionInRoot remains meaningful below the fold, where boundsInRoot is clipped.
+        val root = compose.onNodeWithTag("screen_Today", useUnmergedTree = true).fetchSemanticsNode()
+        fun sample(node: SemanticsNode) {
+            if (node.config.contains(SemanticsProperties.TestTag)) {
+                samples[node.config[SemanticsProperties.TestTag]]?.add(node.positionInRoot.y)
+            }
+            node.children.forEach(::sample)
+        }
+        val observer = ViewTreeObserver.OnPreDrawListener { sample(root); true }
+        onActivity {
+            sample(root)
+            it.window.decorView.viewTreeObserver.addOnPreDrawListener(observer)
+        }
+        try {
+            val today = runtime.today
+            compose.waitUntil(10_000) { today.state.value?.food?.data != null }
+            assertTrue(today.state.value?.personal?.loading == true)
+            compose.onNodeWithTag("today_quick_Food", useUnmergedTree = true).assertIsEnabled()
+            val timer = compose.onNodeWithTag("today_timer_synthetic-today-timer", useUnmergedTree = true)
+            awaitTag("today_timer_synthetic-today-timer", useUnmergedTree = true)
+            val initialClock = timer.fetchSemanticsNode().config[SemanticsProperties.Text]
+            android.os.SystemClock.sleep(3_000)
+            assertTrue(timer.fetchSemanticsNode().config[SemanticsProperties.Text] != initialClock)
+            overview.countDown()
+            compose.waitUntil(10_000) { today.state.value?.personal?.data != null && today.state.value?.refreshing == false }
+            compose.waitForIdle()
+            assertEquals("-1.2", today.state.value?.weightHistory?.data?.changeKg)
+            compose.captureScreen("today-summary")
+            repeat(5) { pass ->
+                server.todayResponse = { path, result ->
+                    when (path) {
+                        "/v1/timers/running" -> result.put("timers", JSONArray())
+                        "/v1/notifications" -> result.put("notifications", JSONArray())
+                    }
+                    if (pass == 2 && path == "/v1/personal/steps") 503 else 200
+                }
+                runBlocking(Dispatchers.Main) { today.refresh() }
+                compose.waitForIdle()
+                val state = requireNotNull(today.state.value)
+                assertTrue(state.timers?.data?.items?.isEmpty() == true)
+                assertTrue(state.notifications?.data?.items?.isEmpty() == true)
+                assertEquals(pass == 2, state.steps?.error != null)
+                if (pass == 2) {
+                    compose.captureScreen("today-steps-error")
+                    server.todayResponse = { _, _ -> 200 }
+                    runBlocking(Dispatchers.Main) { today.refreshCard(TodayCard.Steps) }
+                    compose.waitForIdle()
+                    assertNull(today.state.value?.steps?.error)
+                }
+                onActivity { sample(root) }
+            }
+            server.todayEmpty = true
+            runBlocking(Dispatchers.Main) { today.refresh() }
+            compose.captureScreen("today-empty")
+            assertTrue(today.state.value?.food?.data?.empty == true)
+            server.todayEmpty = false
+            runBlocking(Dispatchers.Main) { today.refresh() }
+            compose.waitForIdle()
+        } finally {
+            overview.countDown()
+            onActivity { it.window.decorView.viewTreeObserver.removeOnPreDrawListener(observer) }
+        }
+        for ((tag, positions) in samples) {
+            assertTrue("Missing layout samples for $tag", positions.size > 6)
+            assertTrue("$tag moved: ${positions.distinct()}", positions.max() - positions.min() <= 1f)
+        }
+
+        // Change only the test composition. Never modify the emulator's display or font settings.
+        val layout = mutableStateOf(Triple(360, 1f, ThemePreference.Light))
+        val attention = runtime.attention.state.value
+        val lease = requireNotNull(runtime.core.sessions.lease())
+        onActivity { host ->
+            host.setContent {
+                val (width, scale, mode) = layout.value
+                val config = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+                CompositionLocalProvider(LocalConfiguration provides config) {
+                    NativeTheme(mode, onThemeApplied = { dark, _ ->
+                        WindowInsetsControllerCompat(host.window, host.window.decorView).apply {
+                            isAppearanceLightStatusBars = !dark
+                            isAppearanceLightNavigationBars = !dark
+                        }
+                    }) {
+                        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.requiredWidth(width.dp)) {
+                            TodayScreen(runtime.today, lease, attention, onNavigate = {}, onRecover = {},
+                                onOpenFood = {}, onOpenTask = {}, onOpenWeight = {}, onAddFood = {}, onAddTask = {},
+                                onAddWeight = {}, onAddTimer = {}, modifier = Modifier.navigationBarsPadding())
+                        }
+                    }
+                }
+            }
+        }
+        for (width in listOf(320, 360, 412)) for (scale in listOf(1f, 1.3f, 2f)) {
+            for (mode in listOf(ThemePreference.Light, ThemePreference.Dark)) {
+                compose.runOnIdle { layout.value = Triple(width, scale, mode) }
+                compose.waitForIdle()
+                if (width == 320 && scale != 1.3f) {
+                    compose.captureScreen("today-$width-${scale.toInt()}-${mode.name.lowercase()}")
+                }
+                for (tag in listOf("today_food_energy", "today_steps_value", "today_weight_value")) {
+                    val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+                    val results = mutableListOf<TextLayoutResult>()
+                    compose.runOnIdle { node.config[SemanticsActions.GetTextLayoutResult].action!!(results) }
+                    val result = results.single()
+                    assertTrue("Missing or clipped $tag at $width/$scale/$mode, size=${result.size}, " +
+                        "widthOverflow=${result.didOverflowWidth}, heightOverflow=${result.didOverflowHeight}",
+                        result.layoutInput.text.isNotEmpty() && !result.hasVisualOverflow)
+                }
+            }
         }
     }
 

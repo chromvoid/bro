@@ -795,7 +795,11 @@ private fun SignedInApp(
                                     },
                                     onOpenFood = { date -> backStack.add(Destination.FoodDay(date)) },
                                     onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) },
+                                    onOpenWeight = { openSourceHistory("weight", 30) },
+                                    onAddFood = { date -> backStack.add(Destination.FoodDay(date, openAdd = true)) },
+                                    onAddTask = { createTask(null, TaskState.Todo) },
                                     onAddWeight = { backStack.add(Destination.PersonalEntry(openWeight = true)) },
+                                    onAddTimer = { backStack.add(Destination.TimerNew) },
                                     onRefreshAttention = attention::refresh,
                                     ambientCard = { ambientState?.let { state ->
                                         TodayAmbientCard(state, onOpenControls = { ambientControlsOpen = true },
@@ -907,7 +911,7 @@ private fun SignedInApp(
                             onFixAccess = fixAssistantAccess)
                     }
                     is Destination.FoodDay -> shellEntry(destination) {
-                        FoodScreen(food, lease, initialDate = destination.date,
+                        FoodScreen(food, lease, initialDate = destination.date, openAdd = destination.openAdd,
                             onOpenStats = { backStack.add(Destination.Section(FamilyScreen.FoodStats)) },
                             onOpenAssistant = { openTopLevel(Destination.Section(FamilyScreen.Assistant)) })
                     }
@@ -924,9 +928,9 @@ private fun SignedInApp(
                         SharedScreen(sharing, lease, sharedId = destination.id, initialDay = destination.day,
                             onOpen = { id -> if (id == null) goBack() else backStack.add(Destination.SharedProjection(id)) })
                     }
-                    is Destination.Timer -> shellEntry(destination) {
+                    Destination.TimerNew, is Destination.Timer -> shellEntry(destination) {
                         TimersScreen(timers, lease, onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) },
-                            initialTimerId = destination.id)
+                            initialTimerId = (destination as? Destination.Timer)?.id, createFirst = destination == Destination.TimerNew)
                     }
                     is Destination.Reminder -> shellEntry(destination) {
                         TimersScreen(timers, lease, onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) },

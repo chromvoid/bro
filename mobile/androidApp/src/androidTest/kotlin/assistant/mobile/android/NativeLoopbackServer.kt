@@ -39,6 +39,8 @@ internal class NativeLoopbackServer : Closeable {
     private val profiles = ConcurrentHashMap<String, Profile>()
     /** Dashboard fixtures are opt-in so unrelated smoke cases keep their original scope boundary. */
     @Volatile var todayEnabled = false
+    @Volatile var todayEmpty = false
+    @Volatile var todayResponse: ((String, JSONObject) -> Int)? = null
     /** The richer diary fixture is opt-in; existing dashboard cases retain their exact data. */
     @Volatile var nutritionEnabled = false
     val nutrition = NativeNutritionFixture()
@@ -322,7 +324,9 @@ internal class NativeLoopbackServer : Closeable {
                         reply(result.first, result.second.toString())
                     }
                     request.method == "GET" && request.path.substringBefore('?') in TODAY_PATHS -> {
-                        reply(200, todayReply(request).toString())
+                        val result = todayReply(request)
+                        val status = todayResponse?.invoke(request.path.substringBefore('?'), result) ?: 200
+                        reply(status, result.toString())
                     }
                     request.method == "GET" && request.path == "/v1/me/speech" -> {
                         reply(200, speechSnapshot().toString())
@@ -459,7 +463,7 @@ internal class NativeLoopbackServer : Closeable {
         val path = request.path.substringBefore('?')
         val query = Uri.parse(request.path)
         val day = query.getQueryParameter("date") ?: LocalDate.now(ZoneId.of("Europe/Moscow")).toString()
-        val empty = !todayEnabled
+        val empty = !todayEnabled || todayEmpty
         return when (path) {
             "/v1/nutrition/day" -> {
                 val entries = JSONArray()
@@ -525,8 +529,16 @@ internal class NativeLoopbackServer : Closeable {
                     .put("preferences", JSONObject()).put("sources", JSONArray())
             }
             "/v1/personal/steps" -> JSONObject().put("date", day).put("override", JSONObject.NULL)
-            "/v1/personal/history" -> JSONObject().put("from", query.getQueryParameter("from"))
-                .put("to", query.getQueryParameter("to")).put("records", JSONArray()).put("daily", JSONArray())
+            "/v1/personal/history" -> {
+                val from = query.getQueryParameter("from")
+                val to = query.getQueryParameter("to")
+                val daily = JSONArray()
+                if (!empty) {
+                    daily.put(JSONObject().put("kind", "weight").put("date", from).put("value", "73.65"))
+                    daily.put(JSONObject().put("kind", "weight").put("date", to).put("value", "72.45"))
+                }
+                JSONObject().put("from", from).put("to", to).put("records", JSONArray()).put("daily", daily)
+            }
             else -> error("Unknown synthetic dashboard path")
         }
     }
@@ -621,6 +633,7 @@ internal class NativeLoopbackServer : Closeable {
     }
 
     private fun scopes() = JSONArray(listOf("session.control", "conversation.read", "conversation.write") +
+        (if (todayResponse != null) setOf("nutrition.write", "tasks.write", "timers.write", "personal.write") else emptySet()) +
         (if (todayEnabled) setOf("nutrition.read", "tasks.read", "timers.read", "personal.read") else emptySet()) +
         (if (nutritionEnabled) setOf("nutrition.read", "nutrition.write") else emptySet()) +
         (if (circleEnabled) setOf("community.read", "community.write", "tasks.read") else emptySet()) +

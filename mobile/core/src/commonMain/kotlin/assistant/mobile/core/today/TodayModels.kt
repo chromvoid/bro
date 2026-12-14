@@ -24,7 +24,6 @@ data class TodayState(
     val namespace: AccountNamespace,
     val day: String,
     val timezone: String,
-    val nowMillis: Long,
     val scopes: List<String>,
     val locale: String = "ru",
     val food: TodayQuery<TodayFood>? = null,
@@ -34,7 +33,6 @@ data class TodayState(
     val personal: TodayQuery<TodayPersonal>? = null,
     val steps: TodayQuery<TodayStepsOverride>? = null,
     val weightHistory: TodayQuery<TodayWeightHistory>? = null,
-    val timerNowMillis: Long = nowMillis,
 ) {
     val refreshing: Boolean get() = food?.loading == true || tasks?.loading == true ||
         timers?.loading == true || notifications?.loading == true || personal?.loading == true ||
@@ -51,10 +49,14 @@ data class TodayFood(
     val balanceKcal: String?,
     val remainingComplete: Boolean,
 ) {
-    val over: Boolean get() = (balanceKcal?.toDoubleOrNull() ?: 0.0) < 0
+    val goal: String? get() = targetKcal?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0 }
+    val confirmedBalance: String? get() = balanceKcal?.takeIf {
+        !empty && energyComplete && remainingComplete && goal != null && energyKcal != null
+    }
+    val over: Boolean get() = (confirmedBalance?.toDoubleOrNull() ?: 0.0) < 0
     val progress: Float? get() {
         val energy = energyKcal?.toDoubleOrNull() ?: return null
-        val target = targetKcal?.toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+        val target = goal?.toDouble() ?: return null
         return (energy / target).coerceIn(0.0, 1.0).toFloat()
     }
     val energyText: String get() = (if (!energyComplete && energyKcal != null) "≥ " else "") +
@@ -62,7 +64,9 @@ data class TodayFood(
 }
 
 data class TodayTask(val id: String, val title: String, val dueOn: String?, val overdue: Boolean)
-data class TodayTasks(val today: String, val timezone: String, val items: List<TodayTask>)
+data class TodayTasks(val today: String, val timezone: String, val items: List<TodayTask>) {
+    val preview: List<TodayTask> get() = items.sortedByDescending { it.overdue }.take(3)
+}
 data class TodayTimer(val id: String, val label: String?, val remainingSeconds: Double) {
     fun remaining(readAtMillis: Long, nowMillis: Long): Long =
         ceil(remainingSeconds - (nowMillis - readAtMillis).coerceAtLeast(0) / 1000.0)
@@ -76,8 +80,10 @@ data class TodayTimer(val id: String, val label: String?, val remainingSeconds: 
         return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$rest" else "$minutes:$rest"
     }
 }
-data class TodayTimers(val items: List<TodayTimer>, val readAtMillis: Long)
-data class TodayNotification(val id: String, val title: String)
+data class TodayTimers(val items: List<TodayTimer>, val readAtMillis: Long) {
+    val nearest: TodayTimer? get() = items.minByOrNull { it.remainingSeconds }
+}
+data class TodayNotification(val id: String, val title: String, val urgent: Boolean)
 data class TodayNotifications(val items: List<TodayNotification>)
 data class TodayMetric(
     val status: String,
