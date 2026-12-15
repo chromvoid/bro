@@ -1,8 +1,7 @@
-// Generate all Bro application icons from the tracked neutral alpha template.
+// Generate iOS and web Bro application icons from the tracked neutral alpha template.
 // Run from shell/ios: swift tools/generate-icon.swift
-// Outputs: iOS 1024, PWA 192/512, Apple touch 180, favicon ICO 16/32/48,
-// and Android adaptive foreground 432. Square PNG/ICO canvases are opaque sRGB;
-// Android keeps transparency. The operating system supplies the outer icon mask.
+// Outputs: iOS 1024, PWA 192/512, Apple touch 180, favicon ICO 16/32/48.
+// Android uses its own Pushistik artwork.
 // Palette values come from tokens.css via web/tooling/generate_palette.py.
 import CoreGraphics
 import Foundation
@@ -18,7 +17,6 @@ struct IconOutput {
     let path: String
     let size: Int
     let preferredScale: CGFloat
-    let opaque: Bool
     let safeRadius: CGFloat?
     var template: IconTemplate = .normal
 }
@@ -128,7 +126,6 @@ func render(_ output: IconOutput) -> CGImage {
         }
         print("Safe radius \(output.path): \(String(format: "%.4f", Double(renderedRadius))) / \(String(format: "%.4f", Double(safeRadius))), canvas scale \(String(format: "%.4f", Double(scale))), template \(output.template.rawValue)")
     }
-    guard output.opaque else { return artwork }
     let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
     guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
                                   bytesPerRow: size * 4, space: colorSpace,
@@ -165,18 +162,15 @@ let faviconScale: CGFloat = 1.0
 
 let outputs = [
     IconOutput(path: "shell/ios/AssistantShell/Assets.xcassets/AppIcon.appiconset/Icon.png",
-               size: 1024, preferredScale: tileScale, opaque: true, safeRadius: nil),
-    IconOutput(path: "web/public/icon-192.png", size: 192, preferredScale: tileScale, opaque: true, safeRadius: 0.4),
-    IconOutput(path: "web/public/icon-512.png", size: 512, preferredScale: tileScale, opaque: true, safeRadius: 0.4),
-    IconOutput(path: "web/public/apple-touch-icon.png", size: 180, preferredScale: tileScale, opaque: true, safeRadius: nil),
-    // Adaptive icons use a 108dp canvas; the guaranteed central circle is 66dp across.
-    IconOutput(path: "mobile/androidApp/src/main/res/drawable-nodpi/ic_bro_foreground.png",
-               size: 432, preferredScale: 0.7, opaque: false, safeRadius: 33.0 / 108),
+               size: 1024, preferredScale: tileScale, safeRadius: nil),
+    IconOutput(path: "web/public/icon-192.png", size: 192, preferredScale: tileScale, safeRadius: 0.4),
+    IconOutput(path: "web/public/icon-512.png", size: 512, preferredScale: tileScale, safeRadius: 0.4),
+    IconOutput(path: "web/public/apple-touch-icon.png", size: 180, preferredScale: tileScale, safeRadius: nil),
 ]
 
 for output in outputs {
     try write(pngData(render(output)), to: output.path)
-    print("Generated \(output.path) (\(output.size)×\(output.size), \(output.opaque ? "opaque" : "transparent") sRGB, template \(output.template.rawValue))")
+    print("Generated \(output.path) (\(output.size)×\(output.size), opaque sRGB, template \(output.template.rawValue))")
 }
 
 extension Data {
@@ -191,7 +185,7 @@ extension Data {
 let faviconSizes = [16, 32, 48]
 let faviconImages = faviconSizes.map { size in
     pngData(render(IconOutput(path: "web/public/favicon.ico", size: size,
-                              preferredScale: faviconScale, opaque: true, safeRadius: nil,
+                              preferredScale: faviconScale, safeRadius: nil,
                               template: size <= 32 ? .small : .normal)))
 }
 var favicon = Data()

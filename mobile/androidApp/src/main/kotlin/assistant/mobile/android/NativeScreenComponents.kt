@@ -47,6 +47,7 @@ internal fun localized(message: LocalizedString): String = LocalContext.current.
 
 internal data class NativeChrome(
     val onBack: (() -> Unit)? = null,
+    val leading: (@Composable () -> Unit)? = null,
     val actions: @Composable RowScope.() -> Unit = {},
 )
 
@@ -85,8 +86,9 @@ internal fun NativeTopBar(
             )
         },
         navigationIcon = {
-            onBack?.let { back ->
-                NativeToolbarIconButton(onClick = back, modifier = Modifier.testTag("back")) {
+            if (onBack == null) chrome.leading?.invoke()
+            else {
+                NativeToolbarIconButton(onClick = onBack, modifier = Modifier.testTag("back")) {
                     Icon(
                         painterResource(DesignR.drawable.lucide_arrow_left),
                         contentDescription = stringResource(DesignR.string.common_back),

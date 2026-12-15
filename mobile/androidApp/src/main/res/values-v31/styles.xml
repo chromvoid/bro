@@ -2,11 +2,11 @@
 <resources>
     <style name="Theme.Native.Starting" parent="Theme.Native">
         <item name="android:windowBackground">@drawable/splash_window</item>
-        <item name="android:statusBarColor">@color/splash_background</item>
-        <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:statusBarColor">@color/pushistik_plum</item>
+        <item name="android:navigationBarColor">@color/pushistik_plum</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>
+        <item name="android:windowSplashScreenBackground">@color/pushistik_plum</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/pushistik_sleep</item>
     </style>
 </resources>

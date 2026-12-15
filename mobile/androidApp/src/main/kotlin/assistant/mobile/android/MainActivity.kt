@@ -45,6 +45,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 open class MainActivity : ComponentActivity() {
+    private companion object {
+        var firstLaunch = true
+    }
+
     private lateinit var runtime: NativeRuntime
     private var restartingSelectedServer = false
     private var restartAuthLink: Pair<Uri, AuthLink?>? = null
@@ -69,6 +73,10 @@ open class MainActivity : ComponentActivity() {
         val notificationOpen = AndroidNotifications.get(this).opened(intent)
         sanitizeIntent(intent)
         val incoming = PendingAuthLink.value.getAndSet(null)
+        val launcherStart = firstLaunch && savedInstanceState == null && intent?.action == Intent.ACTION_MAIN &&
+            intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true && assistantUri == null &&
+            incoming == null && notificationOpen == null
+        firstLaunch = false
         setTheme(R.style.Theme_Native)
         super.onCreate(savedInstanceState)
         if (selectedServerNeedsRestart(incoming)) return
@@ -137,6 +145,7 @@ open class MainActivity : ComponentActivity() {
                     val placesNavigation by runtime.placesNavigation.collectAsState()
                     val serverInvitation by runtime.serverInvitation.collectAsState()
                     NativeApp(
+                        launcherStart = launcherStart,
                         theme = theme,
                         onThemeChanged = { theme = it; preferences.write(it.name) },
                         auth = runtime.auth,

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import kotlin.random.Random
 internal fun AssistantTopBar(
     state: AssistantState,
     listening: Boolean,
+    level: () -> Float,
     onSearch: () -> Unit,
 ) {
     val onBack = LocalNativeChrome.current.onBack
@@ -70,7 +72,7 @@ internal fun AssistantTopBar(
         },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                key(state.namespace, state.navigationVersion) { Pushistik(state, listening) }
+                key(state.namespace, state.navigationVersion) { Pushistik(state, listening, level) }
                 Column {
                     Text(
                         stringResource(DesignR.string.nav_assistant),
@@ -107,7 +109,7 @@ internal fun AssistantTopBar(
 private enum class Gesture { Idle, Listening, Thinking, Sad, Happy }
 
 @Composable
-private fun Pushistik(state: AssistantState, listening: Boolean) {
+private fun Pushistik(state: AssistantState, listening: Boolean, level: () -> Float) {
     val waiting = remember { mutableSetOf<String>() }
     var reaction by remember { mutableStateOf<Gesture?>(null) }
     // Watch admitted sends and in-flight rows only. Loading completed history must not play a result.
@@ -131,9 +133,24 @@ private fun Pushistik(state: AssistantState, listening: Boolean) {
     val pending = remember(state.messages) { state.messages.any { it.pending } }
     val gesture = when {
         listening -> Gesture.Listening
-        state.sending || delivering || pending -> Gesture.Thinking
+        state.sending || delivering || pending || (state.loading && state.messages.isEmpty()) -> Gesture.Thinking
         else -> reaction ?: Gesture.Idle
     }
+    val modifier = Modifier.size(40.dp).graphicsLayer {
+        if (listening && ValueAnimator.areAnimatorsEnabled()) {
+            val pulse = level().coerceIn(0f, 1f)
+            scaleX = 1f + pulse * 0.08f
+            scaleY = 1f + pulse * 0.15f
+        }
+    }
+    PushistikFrames(gesture, modifier) { reaction = null }
+}
+
+@Composable
+internal fun IdlePushistik(modifier: Modifier) = PushistikFrames(Gesture.Idle, modifier) {}
+
+@Composable
+private fun PushistikFrames(gesture: Gesture, modifier: Modifier, onResultFinished: () -> Unit) {
     val sheet = ImageBitmap.imageResource(R.drawable.pushistik)
     val side = sheet.height / Gesture.entries.size
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -162,7 +179,7 @@ private fun Pushistik(state: AssistantState, listening: Boolean) {
                         Gesture.Thinking -> Unit
                         Gesture.Listening -> break
                         Gesture.Happy, Gesture.Sad -> {
-                            reaction = null
+                            onResultFinished()
                             break
                         }
                     }
@@ -172,7 +189,7 @@ private fun Pushistik(state: AssistantState, listening: Boolean) {
             }
         }
     }
-    Canvas(Modifier.size(40.dp)) {
+    Canvas(modifier) {
         drawImage(
             sheet,
             srcOffset = IntOffset(frame * side, gesture.ordinal * side),

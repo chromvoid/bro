@@ -398,6 +398,7 @@ internal fun AssistantScreen(
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("screen_Assistant")) {
         AssistantTopBar(state, listening = phase == DictationPhase.RECORDING,
+            level = { voice.value.level },
             onSearch = { cancelHeldDictation(); searchOpen = true })
         AssistantAvailabilityNotice(state,
             onRefresh = { scope.launch { controller.refreshAvailability() } }, onFixAccess = onFixAccess)

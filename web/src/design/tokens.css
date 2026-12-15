@@ -26,6 +26,8 @@
   --palette-black: oklch(0 0 0);
   --brand-primary: oklch(0.52 0.105 275);
   --brand-paper: oklch(0.978 0.003 275);
+  --pushistik-plum: oklch(0.175919 0.065605 336.6464);
+  --pushistik-ember: oklch(0.807328 0.143486 64.9417);
   --icon-background: var(--brand-primary);
   --icon-foreground: var(--brand-paper);
   /* The launch screen of the web client and both shells: the icon opened to the whole screen. */

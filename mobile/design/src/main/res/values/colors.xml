@@ -48,6 +48,8 @@
     <color name="popover_foreground">#FF212125</color>
     <color name="primary">#FF5863A5</color>
     <color name="primary_foreground">#FFF7F8FA</color>
+    <color name="pushistik_ember">#FFFFAB51</color>
+    <color name="pushistik_plum">#FF21031B</color>
     <color name="ring">#FF5863A5</color>
     <color name="secondary">#FFEDEEF2</color>
     <color name="secondary_foreground">#FF212125</color>

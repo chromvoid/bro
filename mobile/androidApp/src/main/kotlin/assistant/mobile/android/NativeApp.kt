@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,7 +130,6 @@ import assistant.mobile.core.photos.ImageAcquisition
 import assistant.mobile.core.photos.PhotoNormalizer
 import assistant.mobile.core.photos.PhotoAttachmentController
 import assistant.mobile.core.photos.PrivateConversationImages
-import assistant.mobile.design.GeneratedColors
 import assistant.mobile.design.R as DesignR
 
 val NativeBackgroundKey = SemanticsPropertyKey<Int>("NativeBackground")
@@ -226,6 +224,7 @@ internal fun NativeApp(
     hasServerData: suspend () -> Boolean,
     serverInvitation: NativeAuthDestination?,
     onServerInvitationHandled: (NativeAuthDestination) -> Unit,
+    launcherStart: Boolean = false,
 ) {
     val upgradeContext = LocalContext.current
     var acknowledgeUpgrade by remember { mutableStateOf(LegacyShellUpgrade.needsAcknowledgement(upgradeContext)) }
@@ -245,6 +244,11 @@ internal fun NativeApp(
     val lease by sessions.leases.collectAsStateWithLifecycle()
     val identity by sessions.identity.collectAsStateWithLifecycle()
     val authState by auth.state.collectAsStateWithLifecycle()
+    val launch = remember {
+        if (launcherStart && lease != null && identity != null && !authState.welcome &&
+            !acknowledgeUpgrade && android.animation.ValueAnimator.areAnimatorsEnabled()
+        ) PushistikLaunch() else null
+    }
     // Keep the account's routes while the transient server form replaces their presentation.
     val backStack = key(lease?.namespace, lease?.generation) {
         rememberNavBackStack(Destination.Section(
@@ -348,7 +352,7 @@ internal fun NativeApp(
                     ambient, recordings, sectionNavigation, onSectionNavigationHandled,
                     ring, ringCollectors,
                     serverName, serverOrigin, { serverEntry = NativeServerEntry.Custom },
-                    backStack,
+                    backStack, launch,
                 )
             }
         }
@@ -447,6 +451,7 @@ private fun SignedInApp(
     serverOrigin: String,
     onChangeServer: () -> Unit,
     backStack: NavBackStack<NavKey>,
+    launch: PushistikLaunch?,
 ) {
     NotificationsLifecycle(notifications, lease)
     val observedNotifications by notifications.state.collectAsStateWithLifecycle()
@@ -493,6 +498,9 @@ private fun SignedInApp(
         backStack.openRoot(destination)
     }
     val currentDestination = backStack.lastOrNull() as? Destination
+    val waking = launch?.takeIf { it.active }
+    val showWake = currentDestination == Destination.Section(FamilyScreen.Today) && !callState.busy && !dictating
+    if (waking != null && !showWake) LaunchedEffect(waking) { waking.active = false }
     val taskScreenVisible = when (currentDestination) {
         is Destination.Section -> currentDestination.screen == FamilyScreen.Tasks
         is Destination.TaskList, is Destination.TaskNew -> true
@@ -770,6 +778,9 @@ private fun SignedInApp(
             val topLevel = destination.isTopLevel() && destination.primarySection() != FamilyScreen.Assistant
             val chrome = NativeChrome(
                 onBack = goBack.takeIf { !topLevel && backStack.size > 1 },
+                leading = if (destination == Destination.Section(FamilyScreen.Today)) {
+                    { TodayPushistik(waking, toAssistant) }
+                } else null,
                 actions = {
                     if (topLevel) NativeShellActions(currentIdentity.value, currentUnread.value,
                         onDevices = { showDevices = true },
@@ -1082,6 +1093,7 @@ private fun SignedInApp(
             },
         )
     }
+    if (waking != null && showWake) PushistikAwakening(waking)
     if (showProfile) identity?.let { viewer ->
         // Keep the sheet mounted while the target enters behind it.
         fun openFromProfile(destination: Destination) {
@@ -1184,10 +1196,8 @@ private fun NativeAuthHeader() {
         ),
         title = { Text(stringResource(DesignR.string.app_title), style = MaterialTheme.typography.titleLarge) },
         navigationIcon = {
-            Surface(color = GeneratedColors.light.getValue("icon-background"), shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.padding(start = 16.dp).size(40.dp)) {
-                Image(painterResource(R.drawable.ic_bro_foreground), contentDescription = null, modifier = Modifier.fillMaxSize())
-            }
+            Image(painterResource(R.drawable.ic_bro_foreground), contentDescription = null,
+                modifier = Modifier.padding(start = 12.dp).size(48.dp))
         },
     )
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorRaster"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="432" android:viewportHeight="432">
+    <path android:fillColor="@color/pushistik_ember"
+        android:pathData="M183,244Q208,215 239,235Q209,222 183,244Z M239,235Q262,203 290,225Q264,211 239,235Z" />
+</vector>
