@@ -1,66 +1,45 @@
 <script setup lang="ts">
+import { useDocumentVisibility } from '@vueuse/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { listening } from '@/app/voice'
 import marks from '@/assets/bro/moods.json'
-import { playMerge } from './brandMerge'
-import { assistantMood, MERGE_MS, type Mood } from './brandMood'
+import { assistantMood, type Mood } from './brandMood'
 
-/**
- * `mood` fixes the mouth, for a mark outside the chat (a smile beside «День заполнен»); without it
- * the mark follows the assistant's state.
- */
-const props = defineProps<{ mood?: Mood }>()
-const mood = computed(() => props.mood ?? assistantMood.value)
+// An explicit mood keeps the static Bro mark on sign-in and empty states.
+defineProps<{ mood?: Mood }>()
+const visible = useDocumentVisibility()
+const resting = ref(false)
+const played = ref(false)
+const gesture = computed(() => {
+  if (listening.value) return 'listening'
+  return played.value ? 'ok' : assistantMood.value
+})
+let pause: ReturnType<typeof setTimeout> | undefined
 
-// The mouth on screen trails the state while the dots flow into ")" (an answer is ready).
-const shown = ref<Mood>(mood.value)
-const merging = ref(false)
-const instant = ref(false)
-const pieces: (Element | null)[] = []
-let timer: ReturnType<typeof setTimeout> | undefined
-let stopMerge = () => {}
-
-function still() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+function wake() {
+  clearTimeout(pause)
+  resting.value = false
 }
 
-watch(mood, (next, previous) => {
-  clearTimeout(timer)
-  stopMerge()
-  if (previous === 'thinking' && (next === 'ok' || next === 'done') && !still()) {
-    merging.value = true
-    stopMerge = playMerge(
-      marks.merge.flatMap((piece, index) => {
-        const path = pieces[index]
-        return path ? [{ path, ...piece }] : []
-      }),
-    )
-    timer = setTimeout(() => {
-      stopMerge()
-      // The pieces now draw ")" exactly: swap in the smile itself without a fade, then go on (BD).
-      instant.value = true
-      merging.value = false
-      shown.value = 'ok'
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          instant.value = false
-          shown.value = mood.value
-        }),
-      )
-    }, MERGE_MS)
-    return
-  }
-  merging.value = false
-  shown.value = next
+watch(assistantMood, () => {
+  played.value = false
+  wake()
 })
-onBeforeUnmount(() => {
-  clearTimeout(timer)
-  stopMerge()
-})
+watch([listening, visible], wake)
+onBeforeUnmount(() => clearTimeout(pause))
+
+function rest() {
+  if (gesture.value === 'listening' || gesture.value === 'thinking') return
+  // A result stays in the conversation longer than its one-shot gesture.
+  if (gesture.value !== 'ok') played.value = true
+  resting.value = true
+  pause = setTimeout(wake, 4000 + Math.random() * 5000)
+}
 </script>
 
 <template>
-  <!-- The Bro) mark on its tile; the mouth shows the assistant's state (brandMood.ts). -->
   <svg
+    v-if="mood"
     viewBox="0 0 256 256"
     aria-hidden="true"
     focusable="false"
@@ -71,25 +50,23 @@ onBeforeUnmount(() => {
     <rect class="tile" width="256" height="256" />
     <g class="mark" transform="translate(25.6 25.6) scale(0.8)">
       <path :d="marks.b" fill-rule="evenodd" />
-      <path :d="marks.ok" class="mouth" :class="{ shown: !merging && shown === 'ok', instant }" />
-      <g class="mouth dots" :class="{ shown: !merging && shown === 'thinking' }">
-        <path v-for="dot in marks.thinking" :key="dot" :d="dot" class="dot" />
+      <g v-if="mood === 'thinking'">
+        <path v-for="dot in marks.thinking" :key="dot" :d="dot" />
       </g>
-      <path :d="marks.done" class="mouth" :class="{ shown: !merging && shown === 'done' }" />
-      <path :d="marks.oops" class="mouth" :class="{ shown: !merging && shown === 'oops' }" />
-      <!-- Each dot stretches into a third of the smile; the thirds overlap into ")". playMerge
-           moves their points; d stays bound to the dot, which never changes, so renders keep
-           what it drew. -->
-      <g class="merge" :class="{ on: merging }">
-        <path
-          v-for="(piece, index) in marks.merge"
-          :key="index"
-          :ref="(element) => (pieces[index] = element as Element | null)"
-          :d="piece.from"
-        />
-      </g>
+      <path v-else :d="marks[mood]" class="mouth" />
     </g>
   </svg>
+  <span
+    v-else
+    :key="gesture"
+    aria-hidden="true"
+    data-slot="brand-mark"
+    :data-mood="assistantMood"
+    :data-gesture="gesture"
+    class="avatar"
+    :class="{ resting: resting || visible !== 'visible' }"
+    @animationend.self="rest"
+  />
 </template>
 
 <style scoped>
@@ -99,39 +76,41 @@ onBeforeUnmount(() => {
 .mark {
   fill: var(--icon-foreground);
 }
-.mouth {
-  opacity: 0;
-  transition: opacity 160ms ease-out;
+/* Five strips of 36 frames share the same neutral pose at both ends. */
+.avatar {
+  background: url('@/assets/bro/pushistik.webp') 0 0 / 3600% 500% no-repeat;
 }
-.mouth.shown {
-  opacity: 1;
+.avatar[data-gesture='listening'] {
+  background-position-y: 25%;
 }
-.mouth.instant {
-  transition: none;
+.avatar[data-gesture='thinking'] {
+  background-position-y: 50%;
 }
-.merge {
-  visibility: hidden;
+.avatar[data-gesture='oops'] {
+  background-position-y: 75%;
 }
-.merge.on {
-  visibility: visible;
+.avatar[data-gesture='done'] {
+  background-position-y: 100%;
 }
-/* The dots breathe one after another; with reduced motion they simply stay lit. */
-.dots.shown .dot {
-  animation: brand-mark-dot 1.2s ease-in-out infinite;
-}
-.dots.shown .dot:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.dots.shown .dot:nth-child(3) {
-  animation-delay: 0.4s;
-}
-@keyframes brand-mark-dot {
-  0%,
-  100% {
-    opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .avatar:not([data-gesture='ok']) {
+    background-position-x: 40%;
   }
-  50% {
-    opacity: 0.3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .avatar:not(.resting) {
+    animation: play 3s steps(36, jump-none);
+  }
+  .avatar[data-gesture='thinking']:not(.resting) {
+    animation-iteration-count: infinite;
+  }
+}
+@keyframes play {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: 100%;
   }
 }
 </style>

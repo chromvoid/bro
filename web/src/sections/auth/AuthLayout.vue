@@ -11,7 +11,7 @@ const { t } = useI18n()
   >
     <div class="w-full max-w-sm space-y-8">
       <div class="flex items-center gap-2.5">
-        <BrandMark class="size-9" />
+        <BrandMark mood="ok" class="size-9" />
         <span class="text-lg font-semibold">{{ t('app.title') }}</span>
       </div>
       <slot />

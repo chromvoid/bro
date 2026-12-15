@@ -12,6 +12,9 @@ export interface Voice {
 
 export const VOICE: InjectionKey<Voice> = Symbol('voice')
 
+/** True only during microphone capture, including dictation from the voice sheet. */
+export const listening = shallowRef(false)
+
 export function useVoice(): Voice | null {
   return inject(VOICE, null)
 }

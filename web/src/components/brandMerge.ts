@@ -4,7 +4,7 @@ import { MERGE_MS } from './brandMood'
  * The thinking dots flowing into ")": each piece's outline moves point by point from its dot to its
  * third of the smile in MERGE_MS, eased by cubic-bezier(0.4, 0, 0.2, 1) like the Android and iOS
  * splashes. A script moves the points, not SMIL: WebKit's page process died as an `<animate>` of
- * `d` ended (2026-10-08, docs/agent-workflow.md). Used by the launch screen and BrandMark.
+ * `d` ended (2026-10-08, docs/agent-workflow.md). Used by the launch screen.
  */
 export interface MergePiece {
   path: Element

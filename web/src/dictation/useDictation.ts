@@ -1,6 +1,7 @@
 /** Dictation into a draft: recognized text fills the field, the user reviews and sends. */
 import { useEventListener } from '@vueuse/core'
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { listening } from '@/app/voice'
 import { aiConsent } from '@/core/aiConsent'
 import { api, updates } from '@/core/client'
 import { useSession } from '@/stores/session'
@@ -18,6 +19,13 @@ export function useDictation(
   source: () => AudioSource = () => new BrowserMicrophone(),
 ) {
   const state = ref<DictationState>('idle')
+  watch(state, (phase, _, onCleanup) => {
+    if (phase !== 'recording') return
+    listening.value = true
+    onCleanup(() => {
+      listening.value = false
+    })
+  })
   const problem = ref<DictationProblem | null>(null)
   const failure = ref<DictationFailure>({})
   const limitReached = ref(false)

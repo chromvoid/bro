@@ -1,9 +1,8 @@
 import { shallowRef } from 'vue'
 
 /**
- * The assistant's state as a mouth of the Bro) mark: B) when idle, B⋮ while a turn runs, BD for
- * a few seconds after a turn that confirmed a write, B( for a minute after a turn failed (not
- * after a stop or a withdrawal the person asked for). Code derives it from the conversation's own
+ * The avatar thinks while a turn runs, celebrates confirmed writes and reacts to failures
+ * except for stops or withdrawals the person asked for. Code derives it from the conversation's own
  * state; no model output decides it. The desk screen follows the same rules on the server
  * (server/conversation/mood.py).
  */
@@ -14,7 +13,7 @@ export const OOPS_MS = 60_000
 /** How long the thinking dots take to flow into ")" once an answer is ready. */
 export const MERGE_MS = 320
 
-/** What every brand mark shows; the chat screen sets it while it is open. */
+/** The chat screen sets the avatar's mood while it is open. */
 export const assistantMood = shallowRef<Mood>('ok')
 
 export interface MoodExchange {
@@ -31,7 +30,7 @@ export class MoodTracker {
 
   /**
    * `exchanges` in chronological order, newest last; `working` while a send is on its way.
-   * Only an outcome seen to arrive flashes: history that loads already finished stays B).
+   * Only an outcome seen to arrive flashes. History that loads already finished stays idle.
    */
   update(
     exchanges: readonly MoodExchange[],

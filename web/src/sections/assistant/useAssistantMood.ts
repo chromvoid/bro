@@ -1,6 +1,4 @@
-/**
- * The brand mark's mouth follows this conversation: B⋮ while a turn runs, then BD or B( briefly.
- */
+/** The avatar follows the active conversation and returns to idle on exit. */
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 import { assistantMood, MoodTracker } from '@/components/brandMood'
 import type { Exchange } from './model'
