@@ -1,6 +1,16 @@
 package assistant.mobile.android
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import assistant.mobile.design.ui.NavigationMotion
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -461,7 +471,8 @@ private fun SignedInApp(
     val speechState by speech.state.collectAsStateWithLifecycle()
     DevicesLifecycle(devices)
     RingCollectorsLifecycle(ringCollectors)
-    val dictationState by dictation.state.collectAsStateWithLifecycle()
+    val voice = dictation.state.collectAsStateWithLifecycle()
+    val dictating by remember(voice) { androidx.compose.runtime.derivedStateOf { voice.value.active } }
     val authState by auth.state.collectAsStateWithLifecycle()
     val identity by sessions.identity.collectAsStateWithLifecycle()
     val ambientState = ambient?.state?.collectAsStateWithLifecycle()?.value
@@ -479,9 +490,7 @@ private fun SignedInApp(
         showDevices = false
         showProfile = false
         dictationRequest = null
-        backStack.clear()
-        backStack.add(Destination.Section(FamilyScreen.Today))
-        if (destination != Destination.Section(FamilyScreen.Today)) backStack.add(destination)
+        backStack.openRoot(destination)
     }
     val currentDestination = backStack.lastOrNull() as? Destination
     val taskScreenVisible = when (currentDestination) {
@@ -523,7 +532,7 @@ private fun SignedInApp(
             val destination = Destination.Section(request.screen)
             if (backStack.lastOrNull() != destination) {
                 if (request.screen == FamilyScreen.Assistant) openTopLevel(destination)
-                else backStack.add(destination)
+                else backStack.pushOnce(destination)
             }
             onSectionNavigationHandled(request)
         }
@@ -537,7 +546,7 @@ private fun SignedInApp(
     LaunchedEffect(authState.welcome) {
         if (authState.welcome && backStack.last() != Destination.Section(FamilyScreen.Welcome)) {
             backStack.clear()
-            backStack.add(Destination.Section(FamilyScreen.Welcome))
+            backStack.pushOnce(Destination.Section(FamilyScreen.Welcome))
         }
     }
     LaunchedEffect(assistantNavigation) {
@@ -560,7 +569,7 @@ private fun SignedInApp(
                 request.listId != null -> Destination.TaskList(request.listId)
                 else -> Destination.Section(FamilyScreen.Tasks)
             }
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
+            if (backStack.lastOrNull() != destination) backStack.pushOnce(destination)
             else if (request.taskId != null) tasks.openTask(request.taskId)
             else request.listId?.let { tasks.activate(it); tasks.refresh() }
             onTaskNavigationHandled(request)
@@ -573,8 +582,8 @@ private fun SignedInApp(
             val list = Destination.Section(FamilyScreen.Devices)
             val destination = request.deviceId?.let { Destination.Detail(FamilyDetail.Device, it) } ?: list
             if (backStack.lastOrNull() != destination) {
-                if (request.deviceId != null && backStack.lastOrNull() != list) backStack.add(list)
-                backStack.add(destination)
+                if (request.deviceId != null) backStack.pushOnce(list)
+                backStack.pushOnce(destination)
             }
             onDeviceNavigationHandled(request)
         }
@@ -585,31 +594,28 @@ private fun SignedInApp(
             showProfile = false
             val destination = request.installation?.let { Destination.Plugin(it, request.screen, request.coin) }
             if (destination == null) showProfile = true
-            else if (backStack.lastOrNull() != destination) backStack.add(destination)
+            else backStack.pushOnce(destination)
             onPluginNavigationHandled(request)
         }
-    }
-    val openPlugin = { id: String ->
-        openTopLevel(Destination.Plugin(id))
     }
     LaunchedEffect(circleNavigation) {
         circleNavigation?.let { request ->
             showDevices = false
             showProfile = false
-            if (backStack.lastOrNull() != request.destination) backStack.add(request.destination)
+            backStack.pushOnce(request.destination)
             onCircleNavigationHandled(request)
         }
     }
     val openDisplay = { id: String ->
         showDevices = false
         val destination = Destination.Detail(FamilyDetail.Device, id)
-        if (backStack.lastOrNull() != destination) backStack.add(destination)
+        backStack.pushOnce(destination)
         Unit
     }
     val deviceRevoked = {
         if (backStack.lastOrNull() is Destination.Detail) backStack.removeAt(backStack.lastIndex)
         val list = Destination.Section(FamilyScreen.Devices)
-        if (backStack.lastOrNull() != list) backStack.add(list)
+        backStack.pushOnce(list)
         Unit
     }
     LaunchedEffect(timerNavigation) {
@@ -617,7 +623,7 @@ private fun SignedInApp(
             showDevices = false
             showProfile = false
             val destination = Destination.Section(FamilyScreen.Timers)
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
+            backStack.pushOnce(destination)
             onTimerNavigationHandled(sequence)
         }
     }
@@ -632,7 +638,7 @@ private fun SignedInApp(
             val destination = request.target.nativeDestination()
             if (backStack.lastOrNull() != destination) {
                 if (destination.primarySection() == FamilyScreen.Assistant) openTopLevel(destination)
-                else backStack.add(destination)
+                else backStack.pushOnce(destination)
             }
             else when (val target = request.target) {
                 is NotificationDestination.Task -> tasks.openTask(target.id)
@@ -649,12 +655,13 @@ private fun SignedInApp(
                 is Destination.Detail -> if (destination.screen == FamilyDetail.Task) tasks.closeTask()
                 else -> Unit
             }
-            backStack.removeAt(backStack.lastIndex)
+            android.os.Trace.beginSection("Bro.back")
+            try { backStack.removeAt(backStack.lastIndex) } finally { android.os.Trace.endSection() }
         }
         Unit
     }
     val openTask: (String, String) -> Unit = { id, tab ->
-        backStack.add(Destination.Detail(FamilyDetail.Task, id, taskTab = tab))
+        backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id, taskTab = tab))
     }
     val replaceTask: (String, String) -> Unit = { id, tab ->
         val destination = backStack.lastOrNull() as? Destination.Detail
@@ -663,7 +670,7 @@ private fun SignedInApp(
         }
     }
     val createTask: (String?, TaskState) -> Unit = { listId, initialState ->
-        backStack.add(Destination.TaskNew(listId, initialState))
+        backStack.pushOnce(Destination.TaskNew(listId, initialState))
     }
     LaunchedEffect(personalNavigation) {
         personalNavigation?.let { request ->
@@ -675,36 +682,36 @@ private fun SignedInApp(
                 request.sourceId != null -> Destination.Detail(FamilyDetail.PersonalSource, request.sourceId)
                 else -> Destination.Section(request.screen)
             }
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
+            backStack.pushOnce(destination)
             onPersonalNavigationHandled(request)
         }
     }
     val openPersonalSource = { id: String ->
-        backStack.add(Destination.Detail(FamilyDetail.PersonalSource, id)); Unit
+        backStack.pushOnce(Destination.Detail(FamilyDetail.PersonalSource, id)); Unit
     }
     val openPersonalSourceRow = { source: String, row: String ->
-        backStack.add(Destination.Detail(FamilyDetail.PersonalSourceRow, row, source)); Unit
+        backStack.pushOnce(Destination.Detail(FamilyDetail.PersonalSourceRow, row, source)); Unit
     }
     val openPersonalHistory = {
-        backStack.add(Destination.Section(FamilyScreen.PersonalHistory)); Unit
+        backStack.pushOnce(Destination.Section(FamilyScreen.PersonalHistory)); Unit
     }
     val openPersonalDerived = { score: PersonalDerivedScore ->
-        backStack.add(Destination.PersonalHistory("derived_scores", score.resultId)); Unit
+        backStack.pushOnce(Destination.PersonalHistory("derived_scores", score.resultId)); Unit
     }
     val openSourceHistory = { metric: String, period: Int ->
-        backStack.add(Destination.PersonalHistory(metric = metric, period = period)); Unit
+        backStack.pushOnce(Destination.PersonalHistory(metric = metric, period = period)); Unit
     }
     val toCircle = { openTopLevel(Destination.Section(FamilyScreen.Circle)) }
     val toAssistant = { openTopLevel(Destination.Section(FamilyScreen.Assistant)) }
-    val openChannel = { id: String -> backStack.add(Destination.Detail(FamilyDetail.Channel, id)); Unit }
-    val openSpace = { id: String -> backStack.add(Destination.Detail(FamilyDetail.Space, id)); Unit }
+    val openChannel = { id: String -> backStack.pushOnce(Destination.Detail(FamilyDetail.Channel, id)); Unit }
+    val openSpace = { id: String -> backStack.pushOnce(Destination.Detail(FamilyDetail.Space, id)); Unit }
     LaunchedEffect(activityNavigation) {
         activityNavigation?.let { request ->
             showDevices = false
             showProfile = false
             val destination = request.sessionId?.let { Destination.Detail(FamilyDetail.ActivitySession, it) }
                 ?: Destination.Section(FamilyScreen.Activity)
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
+            backStack.pushOnce(destination)
             onActivityNavigationHandled(request)
         }
     }
@@ -717,22 +724,9 @@ private fun SignedInApp(
                 request.date != null -> Destination.Detail(FamilyDetail.PlacesDay, request.date)
                 else -> Destination.Section(FamilyScreen.Places)
             }
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
+            backStack.pushOnce(destination)
             onPlacesNavigationHandled(request)
         }
-    }
-    fun shellEntry(destination: Destination, content: @Composable () -> Unit): NavEntry<NavKey> {
-        val topLevel = destination.isTopLevel() && destination.primarySection() != FamilyScreen.Assistant
-        val chrome = NativeChrome(
-            onBack = goBack.takeIf { !topLevel && backStack.size > 1 },
-            actions = {
-                if (topLevel) NativeShellActions(currentIdentity.value, currentUnread.value,
-                    onDevices = { showDevices = true },
-                    onNotifications = { backStack.add(Destination.Section(FamilyScreen.Notifications)) },
-                    onProfile = { showProfile = true })
-            },
-        )
-        return NavEntry(destination) { CompositionLocalProvider(LocalNativeChrome provides chrome) { content() } }
     }
     val navigatePlugin: (String, String, String?) -> Unit = { installation, screen, coin ->
         val target = Destination.Plugin(installation, screen, coin)
@@ -744,27 +738,75 @@ private fun SignedInApp(
                     backStack.removeAt(backStack.lastIndex)
                 }
                 backStack[backStack.lastIndex] = target
-            } else backStack.add(target)
+            } else backStack.pushOnce(target)
         }
     }
-    val tabBarVisible = currentDestination != Destination.Glasses &&
-        currentDestination?.primarySection() != FamilyScreen.Assistant && !WindowInsets.isImeVisible
+    val imeVisible = WindowInsets.isImeVisible
+    val tabBarVisible = currentDestination?.hasTabBar() == true && !imeVisible
+    val density = LocalDensity.current
+    var panelsHeight by remember { mutableStateOf(0.dp) }
+    var tabHeight by remember { mutableStateOf(0.dp) }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         bottomBar = {
             Column {
-                NativeCallElsewhere(callState, onHangUp = { calls?.hangUp() })
-                SpeechPlayerPanel(speech, onOpenSettings = { backStack.add(Destination.Section(FamilyScreen.SpeechSettings)) },
-                    navigationBarInset = !tabBarVisible)
-                if (tabBarVisible) NativeTabBar(identity?.scopes.orEmpty(), currentDestination?.primarySection(),
-                    onOpen = { openTopLevel(Destination.Section(it)) }, onVoice = dictate)
+                Column(Modifier.onSizeChanged { panelsHeight = with(density) { it.height.toDp() } }) {
+                    NativeCallElsewhere(callState, onHangUp = { calls?.hangUp() })
+                    SpeechPlayerPanel(speech, onOpenSettings = { backStack.pushOnce(Destination.Section(FamilyScreen.SpeechSettings)) },
+                        navigationBarInset = !tabBarVisible)
+                }
+                AnimatedVisibility(visible = tabBarVisible,
+                    enter = slideInVertically(tween(NavigationMotion.ChatMs)) { it },
+                    exit = slideOutVertically(tween(NavigationMotion.ChatMs)) { it }) {
+                    Box(Modifier.onSizeChanged { tabHeight = with(density) { it.height.toDp() } }) {
+                        NativeTabBar(identity?.scopes.orEmpty(), currentDestination?.primarySection(),
+                            onOpen = { openTopLevel(Destination.Section(it)) }, onVoice = dictate)
+                    }
+                }
             }
         },
     ) { padding ->
+        fun shellEntry(destination: Destination, content: @Composable () -> Unit): NavEntry<NavKey> {
+            val topLevel = destination.isTopLevel() && destination.primarySection() != FamilyScreen.Assistant
+            val chrome = NativeChrome(
+                onBack = goBack.takeIf { !topLevel && backStack.size > 1 },
+                actions = {
+                    if (topLevel) NativeShellActions(currentIdentity.value, currentUnread.value,
+                        onDevices = { showDevices = true },
+                        onNotifications = { backStack.pushOnce(Destination.Section(FamilyScreen.Notifications)) },
+                        onProfile = { showProfile = true })
+                },
+            )
+            return NavEntry(destination, metadata = destination.motion()) {
+                CompositionLocalProvider(LocalNativeChrome provides chrome) {
+                    val firstDraw = remember(destination) { FirstSceneDraw(destination) }
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    DisposableEffect(lifecycle, destination) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_RESUME) firstDraw.resumed()
+                        }
+                        lifecycle.addObserver(observer)
+                        onDispose { lifecycle.removeObserver(observer) }
+                    }
+                    // The scaffold measures the bars before the body. Read the heights in layout so
+                    // the incoming chat and the outgoing tab keep independent bottom insets.
+                    val reserveTabs = destination.hasTabBar() && (!imeVisible ||
+                        currentDestination?.hasTabBar() == false)
+                    val insets = remember(padding, reserveTabs) {
+                        object : PaddingValues by padding {
+                            override fun calculateBottomPadding() = panelsHeight + if (reserveTabs) tabHeight else 0.dp
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)
+                        .drawWithContent { firstDraw.draw { drawContent() } }) { content() }
+                }
+            }
+        }
         NavDisplay(
             backStack = backStack,
             onBack = goBack,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            transitionSpec = { detailMotion(back = false) },
+            popTransitionSpec = { detailMotion(back = true) },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             entryProvider = { key ->
                 when (val destination = key as Destination) {
@@ -772,7 +814,7 @@ private fun SignedInApp(
                     is Destination.Section -> shellEntry(destination) {
                         val navigate = { screen: FamilyScreen ->
                             val target = Destination.Section(screen)
-                            if (screen == FamilyScreen.Assistant) openTopLevel(target) else backStack.add(target)
+                            if (screen == FamilyScreen.Assistant) openTopLevel(target) else backStack.pushOnce(target)
                             Unit
                         }
                         when (destination.screen) {
@@ -782,21 +824,21 @@ private fun SignedInApp(
                                 TodayScreen(today, lease, attentionState, navigate,
                                     onRecover = { key ->
                                         when (attentionState.entries.firstOrNull { it.key == key }?.requiredScope) {
-                                            "nutrition.read" -> backStack.add(Destination.FoodDay())
-                                            "tasks.read" -> backStack.add(Destination.Section(FamilyScreen.Tasks))
-                                            "timers.read" -> backStack.add(Destination.Section(FamilyScreen.Timers))
-                                            "personal.read" -> backStack.add(Destination.PersonalEntry(recoveryKey = key))
-                                            "activity.read" -> backStack.add(Destination.ActivityEntry(recoveryKey = key))
+                                            "nutrition.read" -> backStack.pushOnce(Destination.FoodDay())
+                                            "tasks.read" -> backStack.pushOnce(Destination.Section(FamilyScreen.Tasks))
+                                            "timers.read" -> backStack.pushOnce(Destination.Section(FamilyScreen.Timers))
+                                            "personal.read" -> backStack.pushOnce(Destination.PersonalEntry(recoveryKey = key))
+                                            "activity.read" -> backStack.pushOnce(Destination.ActivityEntry(recoveryKey = key))
                                             else -> openTopLevel(Destination.AssistantEntry(recoveryKey = key))
                                         }
                                     },
-                                    onOpenFood = { date -> backStack.add(Destination.FoodDay(date)) },
-                                    onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) },
+                                    onOpenFood = { date -> backStack.pushOnce(Destination.FoodDay(date)) },
+                                    onOpenTask = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id)) },
                                     onOpenWeight = { openSourceHistory("weight", 30) },
-                                    onAddFood = { date -> backStack.add(Destination.FoodDay(date, openAdd = true)) },
+                                    onAddFood = { date -> backStack.pushOnce(Destination.FoodDay(date, openAdd = true)) },
                                     onAddTask = { createTask(null, TaskState.Todo) },
-                                    onAddWeight = { backStack.add(Destination.PersonalEntry(openWeight = true)) },
-                                    onAddTimer = { backStack.add(Destination.TimerNew) },
+                                    onAddWeight = { backStack.pushOnce(Destination.PersonalEntry(openWeight = true)) },
+                                    onAddTimer = { backStack.pushOnce(Destination.TimerNew) },
                                     onRefreshAttention = attention::refresh,
                                     recordingsCard = {
                                         if (ambient != null && ambientState != null) {
@@ -815,26 +857,26 @@ private fun SignedInApp(
                                 onOpen = { notification -> notificationDestination(notification.link)?.let { target ->
                                     val route = target.nativeDestination()
                                     if (route.primarySection() == FamilyScreen.Assistant) openTopLevel(route)
-                                    else backStack.add(route)
+                                    else backStack.pushOnce(route)
                                 } })
                             FamilyScreen.NotificationSettings -> NotificationSettingsScreen(notifications, lease,
                                 notificationDevice, onEnable = enableNotifications,
                                 onDisable = { notificationScope.launch { notificationDelivery.disable() } })
                             FamilyScreen.SpeechSettings -> SpeechSettingsScreen(
                                 speechSettings,
-                                onPreview = { connection, voice, model -> if (!dictationState.active) speech.preview(connection, voice, model) },
+                                onPreview = { connection, voice, model -> if (!dictation.state.value.active) speech.preview(connection, voice, model) },
                                 onStopPreview = { if (speech.state.value.key == "preview") speech.stop() },
                                 previewPlaying = speechState.active && speechState.key == "preview",
                                 previewProblem = speechState.problem?.let(::speechProblemLabel).takeIf { speechState.key == "preview" },
                             )
                             FamilyScreen.Recordings -> if (recordings != null) RecordingsScreen(recordings, lease,
-                                playbackAllowed = !callState.busy && !dictationState.active, onBeforePlayback = speech::stop)
+                                playbackAllowed = !callState.busy && !dictating, onBeforePlayback = speech::stop)
                                 else SectionScreen(FamilyScreen.Recordings, navigate)
                             FamilyScreen.Capabilities -> CapabilitiesScreen(settings, sessions)
                             FamilyScreen.Devices -> DevicesScreen(devices, lease, openDisplay,
                                 timezone = identity?.timezone ?: "UTC",
                                 whoop = whoop.takeIf { "personal.write" in identity?.scopes.orEmpty() },
-                                onOpenGlasses = { backStack.add(Destination.Glasses) },
+                                onOpenGlasses = { backStack.pushOnce(Destination.Glasses) },
                                 ring = writableRing, ringCollectors = ringCollectors,
                                 onOpenRingOriginals = { metric -> openSourceHistory(metric, 7) })
                             FamilyScreen.Food -> FoodScreen(food, lease,
@@ -842,9 +884,9 @@ private fun SignedInApp(
                                 onOpenAssistant = { navigate(FamilyScreen.Assistant) })
                             FamilyScreen.FoodStats -> FoodStatsScreen(foodStats, lease, onBack = goBack)
                             FamilyScreen.Tasks -> TasksScreen(tasks, lease, taskImages, openTask, createTask,
-                                onListAccess = { id -> backStack.add(Destination.Detail(FamilyDetail.ListAccess, id)) })
+                                onListAccess = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.ListAccess, id)) })
                             FamilyScreen.Timers -> TimersScreen(timers, lease,
-                                onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) })
+                                onOpenTask = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id)) })
                             FamilyScreen.Personal -> PersonalScreen(personal, lease,
                                 onOpenProfile = { navigate(FamilyScreen.Profile) },
                                 onOpenGoals = { navigate(FamilyScreen.Goals) },
@@ -852,11 +894,11 @@ private fun SignedInApp(
                                 onOpenSources = { navigate(FamilyScreen.Sources) },
                                 onOpenDerived = openPersonalDerived, bodyPresentation = bodyPresentation, bodyAssets = bodyAssets)
                             FamilyScreen.Activity -> ActivityScreen(activity, lease,
-                                onOpenSession = { id -> backStack.add(Destination.Detail(FamilyDetail.ActivitySession, id)) },
-                                onNewSession = { backStack.add(Destination.ActivityEntry(newSession = true)) },
+                                onOpenSession = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.ActivitySession, id)) },
+                                onNewSession = { backStack.pushOnce(Destination.ActivityEntry(newSession = true)) },
                                 ringController = ring.takeIf { identity?.scopes?.contains("personal.read") == true })
                             FamilyScreen.Places -> PlacesScreen(places, lease,
-                                onDay = { date -> backStack.add(Destination.Detail(FamilyDetail.PlacesDay, date)) })
+                                onDay = { date -> backStack.pushOnce(Destination.Detail(FamilyDetail.PlacesDay, date)) })
                             FamilyScreen.LocationSettings -> LocationSettingsScreen(location, lease,
                                 timezone = identity?.timezone ?: "UTC")
                             FamilyScreen.Profile -> PersonalProfileScreen(personal, lease)
@@ -869,16 +911,16 @@ private fun SignedInApp(
                                 onShared = { navigate(FamilyScreen.Shared) })
                             FamilyScreen.Friends -> CircleFriendsScreen(circle, lease, onChannel = openChannel)
                             FamilyScreen.SharingSettings -> SharingScreen(sharing, lease,
-                                onMembers = { id -> backStack.add(Destination.Detail(FamilyDetail.SpaceMembers, id)) },
-                                onList = { id -> backStack.add(Destination.TaskList(id)) },
+                                onMembers = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.SpaceMembers, id)) },
+                                onList = { id -> backStack.pushOnce(Destination.TaskList(id)) },
                                 onFriends = { navigate(FamilyScreen.Friends) })
                             FamilyScreen.Shared -> SharedScreen(sharing, lease,
                                 onOpen = { id -> if (id == null) navigate(FamilyScreen.Shared)
-                                    else backStack.add(Destination.SharedProjection(id)) })
+                                    else backStack.pushOnce(Destination.SharedProjection(id)) })
                             FamilyScreen.Assistant -> AssistantScreen(assistant, circle, lease, dictation, dictationPermission, speech = speech,
                                 timezone = identity?.timezone ?: "UTC",
                                 photos = photos, images = images, photoNormalizer = photoNormalizer, photoAcquisition = photoAcquisition, fileExport = fileExport,
-                                onSpeechSettings = { backStack.add(Destination.Section(FamilyScreen.SpeechSettings)) },
+                                onSpeechSettings = { backStack.pushOnce(Destination.Section(FamilyScreen.SpeechSettings)) },
                                 dictationRequest = dictationRequest.takeIf { currentDestination == destination },
                                 onDictationRequestHandled = { request ->
                                     backStack.lastOrNull() == destination && consumeDictationRequest(request)
@@ -898,7 +940,7 @@ private fun SignedInApp(
                             timezone = identity?.timezone ?: "UTC",
                             photos = photos, images = images, photoNormalizer = photoNormalizer,
                             photoAcquisition = photoAcquisition, fileExport = fileExport,
-                            onSpeechSettings = { backStack.add(Destination.Section(FamilyScreen.SpeechSettings)) },
+                            onSpeechSettings = { backStack.pushOnce(Destination.Section(FamilyScreen.SpeechSettings)) },
                             initialRecoveryKey = destination.recoveryKey,
                             dictationRequest = dictationRequest.takeIf { currentDestination == destination },
                             onDictationRequestHandled = { request ->
@@ -908,12 +950,12 @@ private fun SignedInApp(
                     }
                     is Destination.FoodDay -> shellEntry(destination) {
                         FoodScreen(food, lease, initialDate = destination.date, openAdd = destination.openAdd,
-                            onOpenStats = { backStack.add(Destination.Section(FamilyScreen.FoodStats)) },
+                            onOpenStats = { backStack.pushOnce(Destination.Section(FamilyScreen.FoodStats)) },
                             onOpenAssistant = { openTopLevel(Destination.Section(FamilyScreen.Assistant)) })
                     }
                     is Destination.TaskList -> shellEntry(destination) {
                         TasksScreen(tasks, lease, taskImages, openTask, createTask, initialListId = destination.id,
-                            onListAccess = { id -> backStack.add(Destination.Detail(FamilyDetail.ListAccess, id)) })
+                            onListAccess = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.ListAccess, id)) })
                     }
                     is Destination.TaskNew -> shellEntry(destination) {
                         TaskDetailScreen(tasks, taskAssistant, timers, lease, taskImages, photoNormalizer,
@@ -922,14 +964,14 @@ private fun SignedInApp(
                     }
                     is Destination.SharedProjection -> shellEntry(destination) {
                         SharedScreen(sharing, lease, sharedId = destination.id, initialDay = destination.day,
-                            onOpen = { id -> if (id == null) goBack() else backStack.add(Destination.SharedProjection(id)) })
+                            onOpen = { id -> if (id == null) goBack() else backStack.pushOnce(Destination.SharedProjection(id)) })
                     }
                     Destination.TimerNew, is Destination.Timer -> shellEntry(destination) {
-                        TimersScreen(timers, lease, onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) },
+                        TimersScreen(timers, lease, onOpenTask = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id)) },
                             initialTimerId = (destination as? Destination.Timer)?.id, createFirst = destination == Destination.TimerNew)
                     }
                     is Destination.Reminder -> shellEntry(destination) {
-                        TimersScreen(timers, lease, onOpenTask = { id -> backStack.add(Destination.Detail(FamilyDetail.Task, id)) },
+                        TimersScreen(timers, lease, onOpenTask = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id)) },
                             initialReminderId = destination.id)
                     }
                     is Destination.PersonalEntry -> shellEntry(destination) {
@@ -947,10 +989,10 @@ private fun SignedInApp(
                             }
                         }
                         PersonalScreen(personal, lease,
-                            onOpenProfile = { backStack.add(Destination.Section(FamilyScreen.Profile)) },
-                            onOpenGoals = { backStack.add(Destination.Section(FamilyScreen.Goals)) },
+                            onOpenProfile = { backStack.pushOnce(Destination.Section(FamilyScreen.Profile)) },
+                            onOpenGoals = { backStack.pushOnce(Destination.Section(FamilyScreen.Goals)) },
                             onOpenHistory = openPersonalHistory,
-                            onOpenSources = { backStack.add(Destination.Section(FamilyScreen.Sources)) },
+                            onOpenSources = { backStack.pushOnce(Destination.Section(FamilyScreen.Sources)) },
                             onOpenDerived = openPersonalDerived,
                             openWeight = destination.openWeight, recoveryKey = destination.recoveryKey,
                             bodyPresentation = bodyPresentation, bodyAssets = bodyAssets)
@@ -959,7 +1001,7 @@ private fun SignedInApp(
                         PersonalHistoryScreen(personalHistory, lease, onBack = goBack,
                             initialMetric = destination.metric, initialResultId = destination.resultId,
                             initialPeriod = destination.period, bodyPresentation = bodyPresentation, bodyAssets = bodyAssets,
-                            onOpenProfile = { backStack.add(Destination.Section(FamilyScreen.Profile)) })
+                            onOpenProfile = { backStack.pushOnce(Destination.Section(FamilyScreen.Profile)) })
                     }
                     is Destination.Plugin -> shellEntry(destination) {
                         NativePluginScreen(plugins, destination.installation, destination.screen, destination.coin) { screen, coin ->
@@ -969,8 +1011,8 @@ private fun SignedInApp(
                     is Destination.ActivityEntry -> shellEntry(destination) {
                         if (destination.newSession) ActivitySessionScreen(activity, lease, null, goBack)
                         else ActivityScreen(activity, lease,
-                            onOpenSession = { id -> backStack.add(Destination.Detail(FamilyDetail.ActivitySession, id)) },
-                            onNewSession = { backStack.add(Destination.ActivityEntry(newSession = true)) },
+                            onOpenSession = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.ActivitySession, id)) },
+                            onNewSession = { backStack.pushOnce(Destination.ActivityEntry(newSession = true)) },
                             recoveryKey = destination.recoveryKey,
                             ringController = ring.takeIf { identity?.scopes?.contains("personal.read") == true })
                     }
@@ -979,7 +1021,7 @@ private fun SignedInApp(
                             AssistantScreen(assistant, circle, lease, dictation, dictationPermission, speech = speech,
                                 timezone = identity?.timezone ?: "UTC",
                                 photos = photos, images = images, photoNormalizer = photoNormalizer, photoAcquisition = photoAcquisition, fileExport = fileExport,
-                                onSpeechSettings = { backStack.add(Destination.Section(FamilyScreen.SpeechSettings)) }, initialMessageId = destination.id,
+                                onSpeechSettings = { backStack.pushOnce(Destination.Section(FamilyScreen.SpeechSettings)) }, initialMessageId = destination.id,
                                 dictationRequest = dictationRequest.takeIf { currentDestination == destination },
                                 onDictationRequestHandled = { request ->
                                     backStack.lastOrNull() == destination && consumeDictationRequest(request)
@@ -995,7 +1037,7 @@ private fun SignedInApp(
                                 initialTab = destination.taskTab, onOpenTask = replaceTask, onClose = goBack)
                         } else if (destination.screen == FamilyDetail.SharedList) {
                             TasksScreen(tasks, lease, taskImages, openTask, createTask, initialListId = destination.id,
-                                onListAccess = { id -> backStack.add(Destination.Detail(FamilyDetail.ListAccess, id)) })
+                                onListAccess = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.ListAccess, id)) })
                         } else if (destination.screen == FamilyDetail.Device) {
                             DisplayScreen(display, lease, destination.id, deviceRevoked,
                                 timezone = identity?.timezone ?: "UTC")
@@ -1016,19 +1058,19 @@ private fun SignedInApp(
                                     ?.let { it::dial }, callsBusy = callState.busy)
                         } else if (destination.screen == FamilyDetail.Space) {
                             CircleSpaceScreen(circle, lease, destination.id,
-                                onMembers = { backStack.add(Destination.Detail(FamilyDetail.SpaceMembers, destination.id)) },
+                                onMembers = { backStack.pushOnce(Destination.Detail(FamilyDetail.SpaceMembers, destination.id)) },
                                 onChannel = openChannel,
-                                onList = { id -> backStack.add(Destination.TaskList(id)) },
+                                onList = { id -> backStack.pushOnce(Destination.TaskList(id)) },
                                 onToCircle = toCircle, onToAssistant = toAssistant,
-                                onChallenges = { backStack.add(Destination.Detail(FamilyDetail.SpaceChallenges, destination.id)) },
+                                onChallenges = { backStack.pushOnce(Destination.Detail(FamilyDetail.SpaceChallenges, destination.id)) },
                                 canReadChallenges = "challenges.read" in identity?.scopes.orEmpty())
                         } else if (destination.screen == FamilyDetail.SpaceChallenges) {
                             ChallengesScreen(challenges, lease, destination.id,
-                                onChallenge = { id -> backStack.add(Destination.Detail(FamilyDetail.Challenge, id)) },
+                                onChallenge = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Challenge, id)) },
                                 onToCircle = toCircle, onToAssistant = toAssistant)
                         } else if (destination.screen == FamilyDetail.Challenge) {
                             ChallengeScreen(challenges, lease, destination.id,
-                                onFood = { backStack.add(Destination.Section(FamilyScreen.Food)) },
+                                onFood = { backStack.pushOnce(Destination.Section(FamilyScreen.Food)) },
                                 onToCircle = toCircle, onToAssistant = toAssistant)
                         } else if (destination.screen == FamilyDetail.ListAccess) {
                             ListGrantsScreen(sharing, lease, destination.id)
@@ -1041,18 +1083,23 @@ private fun SignedInApp(
         )
     }
     if (showProfile) identity?.let { viewer ->
+        // Keep the sheet mounted while the target enters behind it.
+        fun openFromProfile(destination: Destination) {
+            dictationRequest = null
+            backStack.openRoot(destination)
+        }
         NativeProfileSheet(viewer, plugins, pluginState, theme, onThemeChanged,
             onDismiss = { showProfile = false },
-            onOpen = { openTopLevel(Destination.Section(it)) }, onPlugin = openPlugin,
+            onOpen = { openFromProfile(Destination.Section(it)) }, onPlugin = { openFromProfile(Destination.Plugin(it)) },
             onLogout = { notificationScope.launch { auth.signOut() } })
     }
     if (showDevices) DevicesSheet(devices, lease, onDismiss = { showDevices = false },
         onOpenDisplay = openDisplay, timezone = identity?.timezone ?: "UTC", whoop = whoop,
-        onOpenGlasses = { showDevices = false; backStack.add(Destination.Glasses) },
+        onOpenGlasses = { showDevices = false; backStack.pushOnce(Destination.Glasses) },
         onOpenSource = { source ->
             showDevices = false
             showProfile = false
-            if (source == null) backStack.add(Destination.Section(FamilyScreen.Sources))
+            if (source == null) backStack.pushOnce(Destination.Section(FamilyScreen.Sources))
             else openPersonalSource(source)
         }, ring = writableRing, ringCollectors = ringCollectors,
         onOpenRingOriginals = { metric -> showDevices = false; openSourceHistory(metric, 7) })

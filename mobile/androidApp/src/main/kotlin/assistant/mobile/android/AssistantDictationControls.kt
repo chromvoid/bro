@@ -69,13 +69,15 @@ import assistant.mobile.design.R as DesignR
 
 @Composable
 internal fun DictationLifecycle(controller: DictationController, permission: DictationPermissionBridge) {
-    val state by controller.state.collectAsStateWithLifecycle()
-    BackHandler(enabled = state.active || state.canRetry, onBack = controller::cancel)
+    val voice = controller.state.collectAsStateWithLifecycle()
+    val phase by remember(voice) { androidx.compose.runtime.derivedStateOf { voice.value.phase } }
+    val canCancel by remember(voice) { androidx.compose.runtime.derivedStateOf { voice.value.active || voice.value.canRetry } }
+    BackHandler(enabled = canCancel, onBack = controller::cancel)
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val haptics = LocalHapticFeedback.current
-    LaunchedEffect(state.phase) {
-        if (state.phase == DictationPhase.RECORDING) {
+    LaunchedEffect(phase) {
+        if (phase == DictationPhase.RECORDING) {
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             focus.clearFocus()
             keyboard?.hide()
@@ -124,7 +126,7 @@ internal fun DictationLifecycle(controller: DictationController, permission: Dic
 
 @Composable
 internal fun AssistantDictationFeedback(state: DictationState, onSpeechSettings: () -> Unit, onOpenSettings: () -> Unit,
-    onRetry: () -> Unit) {
+    onRetry: () -> Unit, level: () -> Float) {
     if (state.problem == DictationProblem.MODEL_PENDING) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) { SpeechModelStatus() }
         return
@@ -167,7 +169,7 @@ internal fun AssistantDictationFeedback(state: DictationState, onSpeechSettings:
                 }
             }
         }
-        if (listening) DictationPreview(state.partial, state.level, state.phase == DictationPhase.FINALIZING)
+        if (listening) DictationPreview(state.partial, level, state.phase == DictationPhase.FINALIZING)
         if (state.draftPreserved) {
             // The final remains available for review while the user's edited draft stays intact.
             state.finalText?.let { Text(it,

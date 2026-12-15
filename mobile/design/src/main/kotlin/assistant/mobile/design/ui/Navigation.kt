@@ -22,6 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import assistant.mobile.design.R as DesignR
 
+object NavigationMotion {
+    const val TabMs = 170
+    const val ChatMs = 210
+    const val DetailMs = 260
+    const val BackMs = 220
+}
+
 /** A destination and its optional icon, description and test tag. */
 data class NavigationItem(
     @DrawableRes val icon: Int?,

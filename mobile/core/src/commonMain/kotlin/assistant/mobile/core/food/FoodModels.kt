@@ -103,7 +103,7 @@ data class FoodDay(
     val remainingComplete: Boolean,
     val drafts: List<FoodUnresolvedDraft>,
 ) {
-    val sections: List<FoodKindSection> get() = foodByKind(items)
+    val sections: List<FoodKindSection> = foodByKind(items)
 }
 
 data class FoodWeekDay(val date: String, val energyKcal: String, val completed: Boolean, val target: String?)

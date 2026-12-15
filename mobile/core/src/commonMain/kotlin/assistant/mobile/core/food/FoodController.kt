@@ -19,6 +19,8 @@ import assistant.mobile.core.nativeError
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -45,10 +47,12 @@ class FoodController(
     private val submissions: SubmissionCoordinator,
     private val drafts: AccountDrafts,
     private val clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val compute: CoroutineDispatcher,
 ) {
     private val mutableState = MutableStateFlow<FoodState?>(null)
     val state: StateFlow<FoodState?> = mutableState.asStateFlow()
     private val visible = MutableStateFlow(false)
+    private val visibilityOwners = mutableSetOf<Any>()
     private var boundLease: SessionLease? = null
     private val dayLock = Mutex()
     private val weekLock = Mutex()
@@ -114,7 +118,8 @@ class FoodController(
         }
     }
 
-    fun activate(day: String? = null) {
+    fun activate(day: String? = null, visibilityOwner: Any = this) {
+        val previousDay = state.value?.selectedDay
         bind(sessions.lease(), sessions.identity.value)
         if (day != null) {
             require(LocalDate.parse(day).toString() == day)
@@ -123,10 +128,15 @@ class FoodController(
                 if (it.selectedDay == selected) it else it.copy(selectedDay = selected, day = FoodQuery(), week = FoodQuery())
             } }
         }
+        visibilityOwners.add(visibilityOwner)
+        if (visible.value && previousDay != state.value?.selectedDay) scope.launch { refresh() }
         visible.value = true
     }
 
-    fun deactivate() { visible.value = false }
+    fun deactivate(visibilityOwner: Any = this) {
+        visibilityOwners.remove(visibilityOwner)
+        visible.value = visibilityOwners.isNotEmpty()
+    }
 
     suspend fun selectDay(day: String) {
         require(LocalDate.parse(day).toString() == day)
@@ -378,7 +388,7 @@ class FoodController(
         change(lease, day) { copy(day = this.day.copy(loading = true, error = null)) }
         val outcome = http.request("GET", "/v1/nutrition/day?date=$day", lease = lease)
         if (outcome is HttpOutcome.Success) {
-            val data = runCatching { decodeFoodDay(outcome.body).also { require(it.date == day) } }.getOrNull()
+            val data = withContext(compute) { runCatching { decodeFoodDay(outcome.body).also { require(it.date == day) } }.getOrNull() }
             change(lease, day) { copy(day = if (data != null) FoodQuery(data) else this.day.copy(loading = false,
                 error = GeneratedStrings.Errors.server, stale = this.day.data != null)) }
         } else change(lease, day) { copy(day = this.day.copy(loading = false, error = nativeError(outcome), stale = this.day.data != null)) }
@@ -392,7 +402,7 @@ class FoodController(
         change(lease, day) { copy(week = week.copy(loading = true, error = null)) }
         val outcome = http.request("GET", "/v1/nutrition/days?start=$start&end=$end", lease = lease)
         if (outcome is HttpOutcome.Success) {
-            val data = runCatching { decodeFoodWeek(outcome.body).also { values -> require(values.all { it.date in start..end }) } }.getOrNull()
+            val data = withContext(compute) { runCatching { decodeFoodWeek(outcome.body).also { values -> require(values.all { it.date in start..end }) } }.getOrNull() }
             change(lease, day) { copy(week = if (data != null) FoodQuery(data) else week.copy(loading = false,
                 error = GeneratedStrings.Errors.server, stale = week.data != null)) }
         } else change(lease, day) { copy(week = week.copy(loading = false, error = nativeError(outcome), stale = week.data != null)) }

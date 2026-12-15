@@ -318,7 +318,7 @@ class NativeRuntime(
                     settings.refreshLimits()
                     plugins.refresh()
                     assistant.refresh(lease)
-                    today.refresh()
+                    today.invalidate(EventInvalidation.All)
                     food.refresh()
                     foodStats.refresh()
                     taskImages.clear()
@@ -392,9 +392,9 @@ class NativeRuntime(
         scope, core.sessions, core.http, core.submissions, core.drafts, historyCache, clockMs = clockMs,
     )
     val recordings = RecordingsController(scope, core.sessions, core.http, ambient::localAudio, ambient::deleteLocal)
-    val today = TodayController(scope, core.sessions, core.http, clockMs)
-    val food = FoodController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs)
-    val tasks = TasksController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs)
+    val today = TodayController(scope, core.sessions, core.http, clockMs, compute = Dispatchers.Default)
+    val food = FoodController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs, compute = Dispatchers.Default)
+    val tasks = TasksController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs, compute = Dispatchers.Default)
     val timers = TimersController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs,
         onChanged = { today.refreshCard(TodayCard.Timers); notificationDelivery.sync() })
     val notificationPlatform = AndroidNotifications.get(context)

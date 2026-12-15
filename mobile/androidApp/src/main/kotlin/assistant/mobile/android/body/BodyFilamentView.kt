@@ -1,7 +1,14 @@
 package assistant.mobile.android.body
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Trace
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
@@ -108,20 +115,46 @@ class BodyFilamentView(context: Context) : FrameLayout(context), AutoCloseable {
 
     init { addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
 
-    fun loadFiles(model: File, lookaround: File) {
+    suspend fun loadFiles(model: File, lookaround: File) {
         checkMainThread()
         if (disposed || failed) return
         previousRenderedNanos = null
         try {
+            val assets = context.assets
+            val prepared = withContext(Dispatchers.IO) {
+                Trace.beginSection("Bro.body.prepare")
+                try {
+                    val source = BodyGlb(model.readBytes())
+                    currentCoroutineContext().ensureActive()
+                    fun material(name: String) = assets.open("body/materials/$name.filamat").use {
+                        directBuffer(it.readBytes())
+                    }
+                    val relief = source.reliefTextureIndices.map { textureId ->
+                        currentCoroutineContext().ensureActive()
+                        val bytes = source.embeddedTexture(textureId)
+                        requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inScaled = false }))
+                    }
+                    PreparedBody(source, directBuffer(source.bytes), directBuffer(lookaround.readBytes()),
+                        material("body_skin"), material("body_surface"), relief)
+                } finally { Trace.endSection() }
+            }
+            if (disposed || failed) return
+            checkMainThread()
             backend?.close()
             backend = null
-            val created = BodyFilamentBackend(context, surface, diagnostics, ::requestFrame)
+            val created = BodyFilamentBackend(surface, diagnostics, ::requestFrame)
             backend = created
-            created.load(model, lookaround)
+            Trace.beginSection("Bro.body.upload")
+            try { created.load(prepared) } finally { Trace.endSection() }
             diagnostics.ready = true
             onReady?.invoke()
             requestFrame()
-        } catch (error: Throwable) { fail(error) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (!disposed) fail(error)
+        }
     }
 
     fun setFrame(value: BodyRendererFrame) {
@@ -258,8 +291,16 @@ class BodyRendererDiagnostics {
     val frameIntervalsNanos = mutableListOf<Long>()
 }
 
+private class PreparedBody(
+    val source: BodyGlb,
+    val model: ByteBuffer,
+    val lookaround: ByteBuffer,
+    val skinMaterial: ByteBuffer,
+    val surfaceMaterial: ByteBuffer,
+    val relief: List<Bitmap>,
+)
+
 private class BodyFilamentBackend(
-    private val context: Context,
     private val surface: TextureView,
     private val diagnostics: BodyRendererDiagnostics,
     private val invalidate: () -> Unit,
@@ -351,13 +392,13 @@ private class BodyFilamentBackend(
         uiHelper.setDesiredSize(max(1, (width * scale).toInt()), max(1, (height * scale).toInt()))
     }
 
-    fun load(model: File, lookaround: File) {
-        val source = BodyGlb(model.readBytes())
+    fun load(prepared: PreparedBody) {
+        val source = prepared.source
         glb = source
-        val loaded = requireNotNull(assetLoader.createAsset(directBuffer(source.bytes))) { "Filament rejected BodyAtlas GLB" }
+        val loaded = requireNotNull(assetLoader.createAsset(prepared.model)) { "Filament rejected BodyAtlas GLB" }
         asset = loaded
         resourceLoader.loadResources(loaded)
-        val animation = requireNotNull(assetLoader.createAsset(directBuffer(lookaround.readBytes()))) { "Filament rejected lookaround GLB" }
+        val animation = requireNotNull(assetLoader.createAsset(prepared.lookaround)) { "Filament rejected lookaround GLB" }
         motion = animation
         resourceLoader.loadResources(animation)
         val transform = engine.transformManager
@@ -417,7 +458,7 @@ private class BodyFilamentBackend(
             }
         }
         require(morphEntities.isNotEmpty())
-        installSkinMaterials(source, loaded)
+        installSkinMaterials(prepared, loaded)
         diagnostics.loadedMorphTargetCount = expectedMorphs.size
         diagnostics.skinningJointCount = source.joints.size
         val animator = loaded.instance.animator
@@ -429,19 +470,11 @@ private class BodyFilamentBackend(
         animation.releaseSourceData()
     }
 
-    private fun installSkinMaterials(source: BodyGlb, loaded: FilamentAsset) {
-        skinMaterial = context.assets.open("body/materials/body_skin.filamat").use { stream ->
-            val buffer = directBuffer(stream.readBytes())
-            Material.Builder().payload(buffer, buffer.remaining()).build(engine)
-        }
-        surfaceMaterial = context.assets.open("body/materials/body_surface.filamat").use { stream ->
-            val buffer = directBuffer(stream.readBytes())
-            Material.Builder().payload(buffer, buffer.remaining()).build(engine)
-        }
-        val relief = source.reliefTextureIndices.map { textureId ->
-            val bytes = source.embeddedTexture(textureId)
-            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888; inScaled = false }))
+    private fun installSkinMaterials(prepared: PreparedBody, loaded: FilamentAsset) {
+        val source = prepared.source
+        skinMaterial = prepared.skinMaterial.let { Material.Builder().payload(it, it.remaining()).build(engine) }
+        surfaceMaterial = prepared.surfaceMaterial.let { Material.Builder().payload(it, it.remaining()).build(engine) }
+        val relief = prepared.relief.map { bitmap ->
             val texture = Texture.Builder().width(bitmap.width).height(bitmap.height).levels(0xff)
                 .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
                 .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)

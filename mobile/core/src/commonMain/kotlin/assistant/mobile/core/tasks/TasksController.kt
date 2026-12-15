@@ -5,6 +5,8 @@ import assistant.mobile.core.journal.*
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -23,6 +25,7 @@ class TasksController(
     private val submissions: SubmissionCoordinator,
     private val drafts: AccountDrafts,
     private val clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val compute: CoroutineDispatcher,
 ) {
     private val mutableState = MutableStateFlow<TasksState?>(null)
     val state: StateFlow<TasksState?> = mutableState.asStateFlow()
@@ -128,11 +131,13 @@ class TasksController(
         selectionGeneration++
         change(lease) { copy(task = TaskQuery(loading = true), children = TaskQuery(), history = TaskQuery(), discussion = TaskQuery(),
             members = TaskQuery(), draft = null, discussionDraft = "", conflict = false, completion = null, error = null) }
+        val generation = selectionGeneration
         refreshSelected()
+        if (!selected(lease, id, generation)) return
         val task = state.value?.task?.data?.takeIf { it.id == id } ?: return
         beginEdit(task)
-        restoreDraft(lease, draftTarget(id), selectionGeneration)
-        restoreDiscussionDraft(lease, id, selectionGeneration, discussionVersion)
+        restoreDraft(lease, draftTarget(id), generation)
+        if (selected(lease, id, generation)) restoreDiscussionDraft(lease, id, generation, discussionVersion)
     }
 
     fun closeTask() {
@@ -544,10 +549,12 @@ class TasksController(
         }
         if (current.parentId == null) {
             val children = read(lease, "/v1/tasks/items?${childrenQuery(id)}", ::decodeTaskPage)
-            if (selected(lease, id, generation)) change(lease) { copy(children = children) }
+            if (!selected(lease, id, generation)) return
+            change(lease) { copy(children = children) }
         }
         val history = read(lease, "$path/history", ::decodeTaskHistory)
-        if (selected(lease, id, generation)) change(lease) { copy(history = history) }
+        if (!selected(lease, id, generation)) return
+        change(lease) { copy(history = history) }
         if (current.deletedAt == null) {
             val channelOutcome = http.request("GET", "$path/discussion", lease = lease)
             if (selected(lease, id, generation)) {
@@ -557,6 +564,7 @@ class TasksController(
                 if (selected(lease, id, generation)) change(lease) { copy(discussion = discussion) }
             }
         }
+        if (!selected(lease, id, generation)) return
         val list = state.value?.lists?.data?.firstOrNull { it.id == current.listId }
         val members = list?.spaceId?.let { read(lease, "/v1/spaces/${it.encodeURLPathPart()}/members", ::decodeTaskMembers) } ?: TaskQuery<List<TaskMember>>(emptyList())
         if (selected(lease, id, generation)) change(lease) { copy(members = members) }
@@ -569,7 +577,7 @@ class TasksController(
         val cursor = old.nextCursor ?: return@withLock
         val outcome = http.request("GET", "/v1/tasks/items?${taskQuery(selection, cursor)}", lease = lease)
         if (outcome is HttpOutcome.Conflict) { rereadStale(lease, selection); return@withLock }
-        val next = if (outcome is HttpOutcome.Success) runCatching { decodeTaskPage(outcome.body) }.getOrNull() else null
+        val next = if (outcome is HttpOutcome.Success) withContext(compute) { runCatching { decodeTaskPage(outcome.body) }.getOrNull() } else null
         if (next != null && next.snapshot == old.snapshot && next.nextCursor != cursor) {
             changeSelection(lease, selection) { copy(page = TaskQuery(next.copy(items = uniqueTasks(old.items + next.items)))) }
         } else changeSelection(lease, selection) { copy(page = page.copy(error = if (outcome is HttpOutcome.Success) GeneratedStrings.Errors.server else nativeError(outcome))) }
@@ -581,7 +589,7 @@ class TasksController(
         val column = old.columns.getValue(state)
         val cursor = column.nextCursor ?: return@withLock
         val outcome = http.request("GET", "/v1/tasks/items?${boardQuery(selection, state, cursor)}", lease = lease)
-        val page = if (outcome is HttpOutcome.Success) runCatching { decodeTaskPage(outcome.body) }.getOrNull() else null
+        val page = if (outcome is HttpOutcome.Success) withContext(compute) { runCatching { decodeTaskPage(outcome.body) }.getOrNull() } else null
         if (outcome is HttpOutcome.Conflict || page != null && (page.snapshot != old.snapshot || page.nextCursor == cursor || page.nextCursor != null && uniqueTasks(column.items + page.items).size == column.items.size)) {
             rereadStale(lease, selection); return@withLock
         }
@@ -630,7 +638,8 @@ class TasksController(
     }
     private suspend fun <T> read(lease: SessionLease, path: String, decode: (ByteArray) -> T): TaskQuery<T> {
         val outcome = http.request("GET", path, lease = lease)
-        return if (outcome is HttpOutcome.Success) try { TaskQuery(decode(outcome.body)) }
+        return if (outcome is HttpOutcome.Success) try { withContext(compute) { TaskQuery(decode(outcome.body)) } }
+            catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { TaskQuery(error = GeneratedStrings.Errors.server) }
         else TaskQuery(error = nativeError(outcome))
     }
@@ -678,7 +687,11 @@ class TasksController(
         .filter { it.id == task.id }.maxBy { it.revision }
     private fun owned(lease: SessionLease) = boundLease === lease && sessions.isCurrent(lease)
     private fun selected(lease: SessionLease, id: String, generation: Long) = owned(lease) && selectedTaskId == id && selectionGeneration == generation
-    private fun change(lease: SessionLease, transform: TasksState.() -> TasksState) { if (owned(lease)) mutableState.update { it?.transform() } }
+    private fun change(lease: SessionLease, transform: TasksState.() -> TasksState) {
+        if (owned(lease) && sessions.identity.value?.scopes?.contains("tasks.read") == true) {
+            mutableState.update { current -> if (current?.canRead == true) current.transform() else current }
+        }
+    }
     private fun changeSelection(lease: SessionLease, selection: TaskSelection, transform: TasksState.() -> TasksState) {
         change(lease) { if (this.selection == selection) transform() else this }
     }

@@ -1,5 +1,23 @@
 package assistant.mobile.android
 
+import android.os.Trace
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.navigation3.runtime.metadata
+import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.launch
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +62,76 @@ import assistant.mobile.design.ui.QuickActionRow
 import assistant.mobile.design.ui.QuickActionTile
 import assistant.mobile.design.ui.SegmentedChoice
 import assistant.mobile.design.ui.Spacing
+import assistant.mobile.design.ui.NavigationMotion
 import assistant.mobile.design.R as DesignR
+
+internal fun Destination.hasTabBar() = this != Destination.Glasses && primarySection() != FamilyScreen.Assistant
+
+private fun sectionMotion(duration: Int) = metadata {
+    put(NavDisplay.TransitionKey) { fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)) }
+    put(NavDisplay.PopTransitionKey) { fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)) }
+}
+
+private val tabMotion = sectionMotion(NavigationMotion.TabMs)
+private val chatMotion = sectionMotion(NavigationMotion.ChatMs)
+
+internal fun Destination.motion(): Map<String, Any> = when {
+    this is Destination.Section && screen == FamilyScreen.Assistant -> chatMotion
+    isTopLevel() -> tabMotion
+    else -> emptyMap()
+}
+
+internal fun detailMotion(back: Boolean): ContentTransform {
+    val duration = if (back) NavigationMotion.BackMs else NavigationMotion.DetailMs
+    val enter = slideInHorizontally(tween(duration)) { if (back) -it / 12 else it / 4 } + fadeIn(tween(duration))
+    val exit = slideOutHorizontally(tween(duration)) { if (back) it / 4 else -it / 12 } + fadeOut(tween(duration))
+    return enter togetherWith exit
+}
+
+// Route arguments can contain account data. Only enum names go into system traces.
+private fun Destination.traceLabel() = when (this) {
+    is Destination.Section -> screen.name
+    is Destination.Detail -> screen.name
+    else -> primarySection()?.name ?: "Other"
+}
+
+internal class FirstSceneDraw(destination: Destination) {
+    private val label = destination.traceLabel()
+    private var first = true
+
+    fun resumed() {
+        Trace.beginSection("Bro.resumed.$label")
+        Trace.endSection()
+    }
+
+    inline fun draw(content: () -> Unit) {
+        if (!first) return content()
+        first = false
+        Trace.beginSection("Bro.firstDraw.$label")
+        try { content() } finally { Trace.endSection() }
+    }
+}
+
+internal fun NavBackStack<NavKey>.pushOnce(destination: Destination) {
+    if (lastOrNull() == destination) return
+    Trace.beginSection("Bro.push." + destination.traceLabel())
+    try { add(destination) } finally { Trace.endSection() }
+}
+
+internal fun NavBackStack<NavKey>.openRoot(destination: Destination) {
+    val home = Destination.Section(FamilyScreen.Today)
+    val rootSize = if (destination == home) 1 else 2
+    if (size == rootSize && first() == home && last() == destination) return
+    Trace.beginSection("Bro.root." + destination.traceLabel())
+    try {
+        if (firstOrNull() != home) {
+            clear()
+            add(home)
+        }
+        while (size > 1) removeAt(lastIndex)
+        if (destination != home) add(destination)
+    } finally { Trace.endSection() }
+}
 
 internal data class NativeNavigationItem(val screen: FamilyScreen, val icon: Int, val scope: String? = null)
 
@@ -187,8 +274,10 @@ internal fun NativeProfileSheet(
     onLogout: () -> Unit,
 ) {
     LaunchedEffect(plugins) { plugins.refresh() }
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var leaving by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet,
         modifier = Modifier.testTag("profile_sheet")) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
@@ -206,7 +295,15 @@ internal fun NativeProfileSheet(
             val sectionsDescription = stringResource(DesignR.string.profile_sections)
             QuickActionRow(columns = 3, modifier = Modifier.semantics { contentDescription = sectionsDescription }) {
                 tiles.forEach { tile ->
-                    QuickActionTile(tile.icon, tile.title, onClick = { onDismiss(); tile.open() }, testTag = tile.tag)
+                    QuickActionTile(tile.icon, tile.title, onClick = {
+                        if (!leaving) {
+                            leaving = true
+                            tile.open()
+                            scope.launch {
+                                try { sheet.hide() } finally { onDismiss() }
+                            }
+                        }
+                    }, testTag = tile.tag)
                 }
             }
             if (pluginState.loading) StatusMessage(assistant.mobile.core.GeneratedStrings.State.loading)

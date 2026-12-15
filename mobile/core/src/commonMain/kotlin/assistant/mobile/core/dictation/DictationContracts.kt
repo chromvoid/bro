@@ -29,8 +29,8 @@ data class DictationState(
     val reachedLimit: Boolean = false,
     val canRetry: Boolean = false,
 ) {
-    val active: Boolean get() = phase in setOf(DictationPhase.PERMISSION,
-        DictationPhase.RECORDING, DictationPhase.FINALIZING)
+    val active: Boolean get() = phase == DictationPhase.PERMISSION ||
+        phase == DictationPhase.RECORDING || phase == DictationPhase.FINALIZING
     override fun toString(): String = "DictationState(phase=$phase, problem=$problem, content=redacted)"
 }
 

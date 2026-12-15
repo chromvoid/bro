@@ -7,6 +7,13 @@ import kotlin.test.assertNull
 /** Synthetic cases from web taskFilterState.test.ts, api.test.ts and taskWorkspace.test.ts. */
 class TaskModelsTest {
     @Test
+    fun manualOrderTracksSiblingsWithinEachListAndParent() {
+        val rows = listOf(taskCopy("a"), taskCopy("b", parentId = "a"), taskCopy("c", listId = "other"),
+            taskCopy("d"), taskCopy("e", parentId = "a"))
+        assertEquals(mapOf("d" to "a", "e" to "b"), previousSiblingIds(rows))
+    }
+
+    @Test
     fun revisionWinsWhileTheFreshestReadOwnsDiscussionCounters() {
         val old = taskCopy("task", revision = 2).copy(discussion = TaskDiscussionCount(5, 2))
         val fresh = old.copy(revision = 4, title = "Новое название", discussion = null)

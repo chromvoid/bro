@@ -133,7 +133,7 @@ private class TaskAssistantControllerFixture(private val test: TestScope) {
     }), FEATURE_ORIGIN, sessions, { now })
     private val coordinator = SubmissionCoordinator(store, http, sessions, { now }, validateReceipt = SubmissionReceiptValidator { entry, bytes -> validateTaskSubmissionReceipt(entry, bytes) })
     private val drafts = AccountDrafts(store, sessions, { now })
-    val tasks = TasksController(test.backgroundScope, sessions, http, coordinator, drafts, { now })
+    val tasks = TasksController(test.backgroundScope, sessions, http, coordinator, drafts, { now }, compute = StandardTestDispatcher(test.testScheduler))
     val controller = TaskAssistantController(test.backgroundScope, sessions, http, drafts, tasks)
     suspend fun start() {
         sessions.restore()

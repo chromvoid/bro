@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +52,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 @Composable
-internal fun DictationPreview(text: String, level: Float, finalizing: Boolean) {
+internal fun DictationPreview(text: String, level: () -> Float, finalizing: Boolean) {
     val colors = MaterialTheme.colorScheme
     val palette = if (colors.background == GeneratedColors.dark.getValue("background"))
         GeneratedColors.dark else GeneratedColors.light
@@ -63,9 +65,13 @@ internal fun DictationPreview(text: String, level: Float, finalizing: Boolean) {
         val phase = if (motion) rememberInfiniteTransition(label = "dictation").animateFloat(
             0f, (2 * PI).toFloat(), infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "wave",
         ) else null
-        val energy = animateFloatAsState(
-            if (!motion || finalizing) 0.12f else (sqrt(level) * 2.5f).coerceAtMost(1f), tween(120), label = "voice",
-        )
+        val energy = remember { Animatable(0.12f) }
+        LaunchedEffect(motion, finalizing, level) {
+            if (!motion || finalizing) energy.snapTo(0.12f)
+            else snapshotFlow { (sqrt(level()) * 2.5f).coerceAtMost(1f) }.collectLatest {
+                energy.animateTo(it, tween(120))
+            }
+        }
         val compact = animateFloatAsState(if (text.isEmpty()) 0f else 1f, tween(220), label = "waveHeight")
         val path = remember { Path() }
         Canvas(Modifier.matchParentSize()) {

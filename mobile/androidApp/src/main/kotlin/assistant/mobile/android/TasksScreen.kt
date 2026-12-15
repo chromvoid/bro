@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
@@ -45,7 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +73,6 @@ import assistant.mobile.design.ui.AppCardSurface
 import assistant.mobile.design.ui.ProgressBar
 import assistant.mobile.design.ui.Spacing
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 internal val LocalTaskActionScope = staticCompositionLocalOf<CoroutineScope> { error("Tasks action scope missing") }
@@ -104,9 +105,9 @@ internal fun TasksScreen(
         }
         listActivated = true
     }
-    val scroll = rememberScrollState()
+    val scroll = rememberLazyListState()
     var searchOpen by remember(lease.namespace) { mutableStateOf(false) }
-    var fabExpanded by remember { mutableStateOf(true) }
+    val fabExpanded by remember(scroll) { derivedStateOf { !scroll.canScrollForward || !scroll.lastScrolledForward } }
     val showSearch = searchOpen || state?.selection?.filters?.q?.isNotEmpty() == true
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -122,13 +123,6 @@ internal fun TasksScreen(
         }
     }
     BackHandler(enabled = showSearch) { closeSearch() }
-    LaunchedEffect(scroll) {
-        var previous = scroll.value
-        snapshotFlow { scroll.value }.collect { position ->
-            fabExpanded = position <= previous || position == scroll.maxValue
-            previous = position
-        }
-    }
     fun openTask(task: Task, discussion: Boolean = false) {
         onOpenTask(task.id, if (discussion) "discussion" else "details")
     }
@@ -162,115 +156,128 @@ internal fun TasksScreen(
         PullToRefreshBox(isRefreshing = state?.let { it.page.loading || it.board.loading } == true,
             onRefresh = { scope.launch { controller.refresh() } },
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("tasks_pull_refresh")) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Spacing.l).testTag("screen_Tasks"),
+            val page = state?.page?.data
+            val manual = state?.selection?.let { it.listId != null && it.sort == TaskSort.Manual && !it.filters.narrowed } == true
+            val previous = remember(page, manual) {
+                if (manual && page != null) previousSiblingIds(page.items) else emptyMap()
+            }
+            LazyColumn(Modifier.fillMaxSize().testTag("screen_Tasks"), state = scroll,
+                contentPadding = PaddingValues(top = Spacing.l, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                if (state == null) Column(Modifier.padding(horizontal = Spacing.l)) {
-                    StatusMessage(GeneratedStrings.State.loading, "tasks_loading")
-                }
-                state?.let { current ->
-                    val selection = current.selection
-                    val project = current.lists.data.orEmpty().find { it.id == selection.listId }
-                    val isProject = project?.isProject == true
-                    val workspaceCanWrite = current.canWrite && (project?.writable ?: (selection.listId == null))
-                    if (current.lists.loading || current.lists.error != null || current.lists.stale) {
-                        Column(Modifier.padding(horizontal = Spacing.l)) {
-                            TaskQueryStatus(current.lists, "lists") { scope.launch { controller.refresh() } }
+                item(key = "workspace", contentType = "workspace") {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        if (state == null) Column(Modifier.padding(horizontal = Spacing.l)) {
+                            StatusMessage(GeneratedStrings.State.loading, "tasks_loading")
                         }
-                    }
-                    TaskPlaces(current, onSelect = { scope.launch { controller.select(it) } },
-                        onNewProject = { editingProject = null; projectOpen = true },
-                        onEditProject = { editingProject = it; projectOpen = true }, onListAccess = onListAccess)
-                    if (isProject && project != null) {
-                        Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                            val progressDescription = stringResource(DesignR.string.tasks_project_progress,
-                                project.done.toString(), project.total.toString())
-                            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = progressDescription },
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                                ProgressBar(progress = { if (project.total == 0) 0f else project.done.toFloat() / project.total },
-                                    modifier = Modifier.weight(1f))
-                                Text(stringResource(DesignR.string.tasks_project_progress_short, project.done.toString(), project.total.toString()),
-                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        state?.let { current ->
+                            val selection = current.selection
+                            val project = current.lists.data.orEmpty().find { it.id == selection.listId }
+                            val isProject = project?.isProject == true
+                            val workspaceCanWrite = current.canWrite && (project?.writable ?: (selection.listId == null))
+                            if (current.lists.loading || current.lists.error != null || current.lists.stale) {
+                                Column(Modifier.padding(horizontal = Spacing.l)) {
+                                    TaskQueryStatus(current.lists, "lists") { scope.launch { controller.refresh() } }
+                                }
                             }
-                            project.outcome?.takeIf(String::isNotBlank)?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TaskPlaces(current, onSelect = { scope.launch { controller.select(it) } },
+                                onNewProject = { editingProject = null; projectOpen = true },
+                                onEditProject = { editingProject = it; projectOpen = true }, onListAccess = onListAccess)
+                            if (isProject && project != null) {
+                                Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                    val progressDescription = stringResource(DesignR.string.tasks_project_progress,
+                                        project.done.toString(), project.total.toString())
+                                    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = progressDescription },
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                        ProgressBar(progress = { if (project.total == 0) 0f else project.done.toFloat() / project.total },
+                                            modifier = Modifier.weight(1f))
+                                        Text(stringResource(DesignR.string.tasks_project_progress_short, project.done.toString(), project.total.toString()),
+                                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    project.outcome?.takeIf(String::isNotBlank)?.let {
+                                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
-                        }
-                    }
-                    if (selection.layout != TaskLayout.Board || !isProject) {
-                        TaskViews(current) { scope.launch { controller.select(it) } }
-                    }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        TaskFilterSummary(current) { scope.launch { controller.select(it) } }
-                        TasksPending(current, controller)
-                        current.error?.let { ErrorMessage(it, "tasks_error") }
-                        if (!current.canRead) UnavailableCard()
-                        else if (selection.layout == TaskLayout.Board && isProject) {
-                            TaskQueryStatus(current.board, "board") { scope.launch { controller.refresh() } }
-                            current.board.data?.let { board ->
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("tasks_board"),
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                                    TaskState.entries.forEach { columnState ->
-                                        val column = board.columns[columnState]
-                                        Column(Modifier.width(300.dp).testTag("tasks_board_${columnState.wire}"),
-                                            verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                                            TaskHeading(taskStateLabel(columnState) + " · " + (column?.total ?: 0))
-                                            if (workspaceCanWrite) TextButton(onClick = {
-                                                onCreateTask(selection.listId, columnState)
-                                            }, modifier = Modifier.heightIn(min = 48.dp).testTag("tasks_board_add_${columnState.wire}")) {
-                                                Text(stringResource(DesignR.string.tasks_board_add))
-                                            }
-                                            column?.items?.takeIf { it.isNotEmpty() }?.let { items ->
-                                                AppCardSurface(Modifier.fillMaxWidth()) {
-                                                    items.forEachIndexed { index, task ->
-                                                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                                        TaskRow(task, current.copy(canWrite = controller.canWrite(task)),
-                                                            onOpen = { openTask(task) },
-                                                            onToggle = { scope.launch { controller.transition(task, if (task.state == TaskState.Done) "task.reopen" else "task.complete") } },
-                                                            onMove = { moving = task }, onDiscussion = { openTask(task, discussion = true) },
-                                                            today = board.today, board = true, images = images)
+                            if (selection.layout != TaskLayout.Board || !isProject) {
+                                TaskViews(current) { scope.launch { controller.select(it) } }
+                            }
+                            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                TaskFilterSummary(current) { scope.launch { controller.select(it) } }
+                                TasksPending(current, controller)
+                                current.error?.let { ErrorMessage(it, "tasks_error") }
+                                if (!current.canRead) UnavailableCard()
+                                else if (selection.layout == TaskLayout.Board && isProject) {
+                                    TaskQueryStatus(current.board, "board") { scope.launch { controller.refresh() } }
+                                    current.board.data?.let { board ->
+                                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("tasks_board"),
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                                            TaskState.entries.forEach { columnState ->
+                                                val column = board.columns[columnState]
+                                                Column(Modifier.width(300.dp).testTag("tasks_board_${columnState.wire}"),
+                                                    verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                                    TaskHeading(taskStateLabel(columnState) + " · " + (column?.total ?: 0))
+                                                    if (workspaceCanWrite) TextButton(onClick = {
+                                                        onCreateTask(selection.listId, columnState)
+                                                    }, modifier = Modifier.heightIn(min = 48.dp).testTag("tasks_board_add_${columnState.wire}")) {
+                                                        Text(stringResource(DesignR.string.tasks_board_add))
+                                                    }
+                                                    column?.items?.takeIf { it.isNotEmpty() }?.let { items ->
+                                                        AppCardSurface(Modifier.fillMaxWidth()) {
+                                                            items.forEachIndexed { index, task ->
+                                                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                                TaskRow(task, current.copy(canWrite = controller.canWrite(task)),
+                                                                    onOpen = { openTask(task) },
+                                                                    onToggle = { scope.launch { controller.transition(task, if (task.state == TaskState.Done) "task.reopen" else "task.complete") } },
+                                                                    onMove = { moving = task }, onDiscussion = { openTask(task, discussion = true) },
+                                                                    today = board.today, board = true, images = images)
+                                                            }
+                                                        }
+                                                    }
+                                                    if (column?.items?.isEmpty() == true) Text(stringResource(
+                                                        if (selection.filters.narrowed) DesignR.string.tasks_filters_none_in_column
+                                                        else if (columnState == TaskState.Done) DesignR.string.tasks_board_none_done
+                                                        else DesignR.string.tasks_board_empty))
+                                                    if (column?.nextCursor != null) TextButton(onClick = { scope.launch { controller.loadMoreBoard(columnState) } },
+                                                        enabled = !current.board.loading, modifier = Modifier.heightIn(min = 48.dp).testTag("tasks_more_${columnState.wire}")) {
+                                                        Text(stringResource(DesignR.string.tasks_more))
                                                     }
                                                 }
                                             }
-                                            if (column?.items?.isEmpty() == true) Text(stringResource(
-                                                if (selection.filters.narrowed) DesignR.string.tasks_filters_none_in_column
-                                                else if (columnState == TaskState.Done) DesignR.string.tasks_board_none_done
-                                                else DesignR.string.tasks_board_empty))
-                                            if (column?.nextCursor != null) TextButton(onClick = { scope.launch { controller.loadMoreBoard(columnState) } },
-                                                enabled = !current.board.loading, modifier = Modifier.heightIn(min = 48.dp).testTag("tasks_more_${columnState.wire}")) {
-                                                Text(stringResource(DesignR.string.tasks_more))
+                                        }
+                                    }
+                                } else {
+                                    TaskQueryStatus(current.page, "page") { scope.launch { controller.refresh() } }
+                                    current.page.data?.let { page ->
+                                        if (page.items.isEmpty() && !current.page.loading &&
+                                            (selection.filters.activeCount == 0 || selection.filters.q.isNotBlank())) {
+                                            TaskEmptyState(selection, taskHasHiddenOpenTasks(selection, current.lists.data.orEmpty())) {
+                                                scope.launch { controller.select(selection.copy(view = TaskView.Open)) }
                                             }
                                         }
                                     }
                                 }
                             }
-                        } else {
-                            TaskQueryStatus(current.page, "page") { scope.launch { controller.refresh() } }
-                            current.page.data?.let { page ->
-                                if (page.items.isEmpty() && !current.page.loading &&
-                                    (selection.filters.activeCount == 0 || selection.filters.q.isNotBlank())) {
-                                    TaskEmptyState(selection, taskHasHiddenOpenTasks(selection, current.lists.data.orEmpty())) {
-                                        scope.launch { controller.select(selection.copy(view = TaskView.Open)) }
-                                    }
-                                }
-                                if (page.items.isNotEmpty()) AppCardSurface(Modifier.fillMaxWidth()) {
-                                    page.items.forEachIndexed { index, task ->
-                                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        TaskRow(task, current.copy(canWrite = controller.canWrite(task)),
-                                            onOpen = { openTask(task) },
-                                            onToggle = { scope.launch { controller.transition(task, if (task.state == TaskState.Done) "task.reopen" else "task.complete") } },
-                                            onDiscussion = { openTask(task, discussion = true) }, today = page.today, images = images,
-                                            onMoveUp = if (selection.listId != null && selection.sort == TaskSort.Manual && !selection.filters.narrowed)
-                                                previousSibling(page.items, task)?.let { previous -> { scope.launch { controller.reorderTask(task, previous.id) }; Unit } }
-                                                else null)
-                                    }
-                                }
-                                if (page.nextCursor != null) TextButton(onClick = { scope.launch { controller.loadMore() } },
-                                    enabled = !current.page.loading, modifier = Modifier.heightIn(min = 48.dp).testTag("tasks_more")) {
-                                    Text(stringResource(DesignR.string.tasks_more))
-                                }
-                                Spacer(Modifier.height(96.dp))
-                            }
+                        }
+                    }
+                }
+                if (state != null && state.canRead && page != null &&
+                    !(state.selection.layout == TaskLayout.Board && state.lists.data.orEmpty().any {
+                        it.id == state.selection.listId && it.isProject
+                    })) {
+                    items(page.items, key = { "task:${it.id}" }, contentType = { "task" }) { task ->
+                        AppCardSurface(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
+                            TaskRow(task, state.copy(canWrite = controller.canWrite(task)),
+                                onOpen = { openTask(task) },
+                                onToggle = { scope.launch { controller.transition(task, if (task.state == TaskState.Done) "task.reopen" else "task.complete") } },
+                                onDiscussion = { openTask(task, discussion = true) }, today = page.today, images = images,
+                                onMoveUp = previous[task.id]?.let { id -> { scope.launch { controller.reorderTask(task, id) }; Unit } })
+                        }
+                    }
+                    if (page.nextCursor != null) item(key = "more", contentType = "pagination") {
+                        TextButton(onClick = { scope.launch { controller.loadMore() } }, enabled = !state.page.loading,
+                            modifier = Modifier.padding(horizontal = Spacing.l).heightIn(min = 48.dp).testTag("tasks_more")) {
+                            Text(stringResource(DesignR.string.tasks_more))
                         }
                     }
                 }

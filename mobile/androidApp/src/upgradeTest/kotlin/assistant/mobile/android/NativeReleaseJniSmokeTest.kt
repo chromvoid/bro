@@ -69,7 +69,7 @@ class NativeReleaseJniSmokeTest {
                     // Loading creates the EGL engine and native resources synchronously. An
                     // unattached, inactive view needs no window, swapchain or frame callback.
                     BodyFilamentView(context).use { view ->
-                        view.loadFiles(model, lookaround)
+                        runBlocking { view.loadFiles(model, lookaround) }
                         assertNull("Filament/gltfio loading failed", view.diagnostics.failure)
                         assertTrue("The real body must finish loading", view.diagnostics.ready)
                         assertNotNull("Framing must cross getAxisAlignedBoundingBox JNI", view.diagnostics.orbitTarget)

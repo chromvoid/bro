@@ -297,7 +297,7 @@ private class TasksControllerFixture(private val test: TestScope,
     var controller = newController()
         private set
 
-    private fun newController() = TasksController(test.backgroundScope, sessions, http, submissions, AccountDrafts(store, sessions, { now }), { now })
+    private fun newController() = TasksController(test.backgroundScope, sessions, http, submissions, AccountDrafts(store, sessions, { now }), { now }, compute = StandardTestDispatcher(test.testScheduler))
 
     suspend fun start(listId: String? = null) {
         if (sessions.lease() == null) sessions.restore()

@@ -237,7 +237,7 @@ private class FoodControllerFixture(private val test: TestScope) {
         }
     }), FEATURE_ORIGIN, sessions, { now })
     val submissions = SubmissionCoordinator(store, http, sessions, { now }, SubmissionReceiptValidator(::validateFoodSubmissionReceipt))
-    val controller = FoodController(test.backgroundScope, sessions, http, submissions, AccountDrafts(store, sessions, { now }), { now })
+    val controller = FoodController(test.backgroundScope, sessions, http, submissions, AccountDrafts(store, sessions, { now }), { now }, compute = StandardTestDispatcher(test.testScheduler))
 
     suspend fun start(receipt: Boolean = false) {
         sessions.restore()

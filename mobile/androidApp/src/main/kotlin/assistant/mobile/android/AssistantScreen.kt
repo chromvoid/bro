@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -176,7 +178,9 @@ internal fun AssistantScreen(
     val interactions = observedInteractions.takeIf { it.namespace == lease.namespace } ?: AssistantInteractionsState()
     val suggestions by controller.suggestions.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val dictationState by dictation.state.collectAsStateWithLifecycle()
+    val voice = dictation.state.collectAsStateWithLifecycle()
+    val phase by remember(voice) { derivedStateOf { voice.value.phase } }
+    val dictating by remember(voice) { derivedStateOf { voice.value.active } }
     val observedPhoto by photos.state.collectAsStateWithLifecycle()
     val photo = observedPhoto.takeIf { it.namespace == lease.namespace } ?: PhotoAttachmentState()
     var photoSheetOpen by rememberSaveable(lease.namespace) { mutableStateOf(false) }
@@ -230,10 +234,19 @@ internal fun AssistantScreen(
             clarificationTarget = null
         }
     }
-    val orphanClarifications = interactions.clarifications.filter {
-        (it.sourceMessageId ?: it.targetMessageId) !in messageIds && it.targetMessageId !in messageIds
+    val oldestKeys by rememberUpdatedState(remember(messages) {
+        messages.take(5).mapTo(mutableSetOf<Any>()) { "message:${it.id}" }
+    })
+    val clarificationsByMessage = remember(interactions.clarifications, messageIds) {
+        interactions.clarifications.groupBy { item ->
+            item.sourceMessageId?.takeIf { it in messageIds } ?: item.targetMessageId.takeIf { it in messageIds }
+        }
     }
-    val orphanControls = interactions.controls.filter { it.messageId !in messageIds }
+    val controlsByMessage = remember(interactions.controls, messageIds) {
+        interactions.controls.groupBy { item -> item.messageId.takeIf { it in messageIds } }
+    }
+    val orphanClarifications = clarificationsByMessage[null].orEmpty()
+    val orphanControls = controlsByMessage[null].orEmpty()
     val newest = state.pending.lastOrNull()?.key ?: messages.lastOrNull()?.id
     LaunchedEffect(newest, messages.lastOrNull()?.turns, state.activity?.preview) {
         // NavDisplay and Scaffold may remember this effect during subcomposition in a measure.
@@ -330,7 +343,8 @@ internal fun AssistantScreen(
             cancelHeldDictation()
         } else dictation.stop()
     }
-    LaunchedEffect(dictationState.phase) {
+    LaunchedEffect(phase) {
+        val dictationState = voice.value
         if (!dictationState.active) {
             val shouldSend = sendDictationWhenReady && dictationState.phase == DictationPhase.REVIEW &&
                 !dictationState.draftPreserved && controller.state.value.draftText.isNotBlank()
@@ -345,10 +359,7 @@ internal fun AssistantScreen(
             val visible = list.layoutInfo.visibleItemsInfo
             val current = controller.state.value
             Triple(
-                current.before?.takeIf { visible.any { item ->
-                    val oldestVisible = current.messages.indexOfFirst { "message:${it.id}" == item.key }
-                    oldestVisible in 0..4
-                } },
+                current.before?.takeIf { visible.any { item -> item.key in oldestKeys } },
                 current.after?.takeIf {
                     (current.anchorId == null || anchoredNavigation == current.navigationVersion) &&
                         visible.any { it.key == "newer" }
@@ -414,8 +425,9 @@ internal fun AssistantScreen(
                 if (state.after != null) item(key = "newer", contentType = "pagination") {
                     AssistantHistoryLoading(state.loadingNewer, "assistant_loading_newer")
                 }
-                items(state.pending.asReversed(), key = { "submission:${it.key}" }, contentType = { "submission" }) { pending ->
-                    val previousPending = state.pending.indexOf(pending) > 0
+                itemsIndexed(state.pending.asReversed(), key = { _, pending -> "submission:${pending.key}" },
+                    contentType = { _, _ -> "submission" }) { index, pending ->
+                    val previousPending = index < state.pending.lastIndex
                     val previousMessage = messages.lastOrNull()
                     PendingAssistantSend(pending, checking = pending.key in state.checking,
                         joinedToPrevious = previousPending || previousMessage?.let { it.replies.isEmpty() && (!it.pending || it.queued) } == true,
@@ -433,13 +445,12 @@ internal fun AssistantScreen(
                     AssistantControlStatus(item, item.key in interactions.busy,
                         { checkInteraction(item.key) }, { retryInteraction(item.key) })
                 }
-                items(messages.asReversed(), key = { "message:${it.id}" }, contentType = { "exchange" }) { message ->
-                    val previous = messages.getOrNull(messages.indexOf(message) - 1)
+                itemsIndexed(messages.asReversed(), key = { _, message -> "message:${message.id}" },
+                    contentType = { _, _ -> "exchange" }) { index, message ->
+                    val previous = messages.getOrNull(messages.lastIndex - index - 1)
                     val showDay = previous == null || chatMessageDay(previous.createdAt, timezone) != chatMessageDay(message.createdAt, timezone)
                     val joinedUser = !showDay && previous?.replies?.isEmpty() == true && (!previous.pending || previous.queued)
-                    val ownClarifications = interactions.clarifications.filter {
-                        it.sourceMessageId == message.id || it.sourceMessageId !in messageIds && it.targetMessageId == message.id
-                    }
+                    val ownClarifications = clarificationsByMessage[message.id].orEmpty()
                     val historyClarification = historyAssistantClarification(message)
                     val clarifications = (ownClarifications + listOfNotNull(historyClarification))
                         .distinctBy { it.key }
@@ -455,16 +466,16 @@ internal fun AssistantScreen(
                         activity = state.activity.takeIf { state.activityMessageId == message.id },
                         movable = message.id in state.movableIds,
                         moving = message.id in state.moving || state.sending,
-                        controls = interactions.controls.filter { it.messageId == message.id },
+                        controls = controlsByMessage[message.id].orEmpty(),
                         clarifications = clarifications, interactionBusy = interactions.busy,
                         onSendNow = { scope.launch { controller.sendNow(message.id) } },
                         onClarify = { cancelHeldDictation(); controller.clearReply(); clarificationTarget = message },
                         onControl = { action -> scope.launch { controller.interactions.control(message.id, action) } },
                         onCheck = checkInteraction, onRetry = retryInteraction, onOpen = openMessage,
                         onReply = { id, text -> clarificationTarget = null; controller.replyTo(id, text) },
-                        onRead = { id -> if (!dictationState.active) speech.turn(id) },
+                        onRead = { id -> if (!dictation.state.value.active) speech.turn(id) },
                         onReport = { reportSent = false; reportTarget = it },
-                        readEnabled = !dictationState.active, controller = controller, speech = speech, timezone = timezone,
+                        readEnabled = !dictating, controller = controller, speech = speech, timezone = timezone,
                         showDay = showDay, joinedUser = joinedUser)
                 }
                 if (state.before != null) item(key = "earlier", contentType = "pagination") {
@@ -501,7 +512,7 @@ internal fun AssistantScreen(
         }
         val showSuggestions = state.anchorId == null && state.draftReady && state.draftText.isBlank() && state.replyTarget == null &&
             state.pending.isEmpty() && !state.sending && !state.loading && state.activityMessageId == null &&
-            clarificationTarget == null && !dictationState.active && !photo.present && state.draftImageId == null &&
+            clarificationTarget == null && !dictating && !photo.present && state.draftImageId == null &&
             quietAssistantConversation(messages.lastOrNull()?.createdAt, suggestions.nowMillis)
         AssistantComposer(state, controller::setDraft,
             onRetryDraft = { scope.launch { controller.refresh() } },
@@ -603,7 +614,8 @@ private fun AssistantComposer(
     suggestions: @Composable () -> Unit,
     onSend: () -> Unit,
 ) {
-    val dictationState by dictation.state.collectAsStateWithLifecycle()
+    val voice = dictation.state.collectAsStateWithLifecycle()
+    val dictationState by remember(voice) { derivedStateOf { voice.value.copy(level = 0f) } }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
@@ -624,7 +636,7 @@ private fun AssistantComposer(
             Text(localized(GeneratedStrings.Common.retry))
         }
         suggestions()
-        AssistantDictationFeedback(dictationState, onSpeechSettings, onOpenDictationSettings, dictation::retry)
+        AssistantDictationFeedback(dictationState, onSpeechSettings, onOpenDictationSettings, dictation::retry) { voice.value.level }
         AssistantPhotoAttachment(photo, restoredImageId, images, onRemovePhoto, onRetryPhoto, onOpenPhoto)
         replyTarget?.let { (id, preview) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -708,7 +720,7 @@ private fun AssistantComposer(
                             contentDescription = localized(GeneratedStrings.Dictation.start), onTap = dictation::start,
                             onHoldStart = onHoldStart, onRelease = onHoldRelease, onCancel = onHoldCancel, onLock = {},
                             enabled = state.draftReady && !sending && (!recording || heldDictation),
-                            level = { dictationState.level },
+                            level = { voice.value.level },
                             testTag = if (showHold) "assistant_dictation_start" else null,
                             modifier = if (showHold) Modifier else Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { })
                         if (heldDictation && holdState.phase == VoiceHoldPhase.Locked) {

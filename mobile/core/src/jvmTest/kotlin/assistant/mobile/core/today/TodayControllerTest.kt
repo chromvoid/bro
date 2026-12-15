@@ -1,5 +1,7 @@
 package assistant.mobile.core.today
 
+import assistant.mobile.core.EventDomain
+import assistant.mobile.core.EventInvalidation
 import assistant.mobile.core.FEATURE_ORIGIN
 import assistant.mobile.core.FeatureSessionSecrets
 import assistant.mobile.core.NativeHttpClient
@@ -14,6 +16,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -29,6 +32,42 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayControllerTest {
+    @Test
+    fun quickReturnOnlyReadsInvalidatedCardsAndCoalescesEventsDuringRead() = runTest {
+        val fixture = DashboardFixture(this)
+        try {
+            fixture.start()
+            fixture.requests.clear()
+            val tasks = EventInvalidation.Domains(setOf(EventDomain.Tasks))
+            fixture.today.deactivate()
+            runCurrent()
+            fixture.today.invalidate(tasks)
+            assertTrue(fixture.requests.isEmpty())
+            val release = CompletableDeferred<Unit>()
+            fixture.beforeReply = { release.await() }
+            fixture.today.activate()
+            runCurrent()
+            assertEquals(listOf("/v1/tasks/items"), fixture.requests.map { it.url.encodedPath })
+            repeat(3) { launch { fixture.today.invalidate(tasks) } }
+            runCurrent()
+            release.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("/v1/tasks/items", "/v1/tasks/items"), fixture.requests.map { it.url.encodedPath })
+            val incoming = Any()
+            fixture.today.activate(incoming)
+            fixture.today.deactivate()
+            runCurrent()
+            fixture.today.invalidate(tasks)
+            assertEquals(3, fixture.requests.size)
+            fixture.today.deactivate(incoming)
+            runCurrent()
+            fixture.timerNow = fixture.now + 16_000
+            fixture.today.activate()
+            runCurrent()
+            assertEquals(10, fixture.requests.size)
+        } finally { fixture.close() }
+    }
+
     @Test
     fun allQueriesUseExistingReadOnlyContractsAndOneErrorDoesNotHideOtherCards() = runTest {
         val fixture = DashboardFixture(this)
@@ -180,7 +219,7 @@ private class DashboardFixture(val test: TestScope) {
             }
         }
     }), FEATURE_ORIGIN, sessions, { now })
-    val today = TodayController(test.backgroundScope, sessions, http, { now }, { timerNow ?: now })
+    val today = TodayController(test.backgroundScope, sessions, http, { now }, { timerNow ?: now }, compute = StandardTestDispatcher(test.testScheduler))
 
     suspend fun start() {
         sessions.restore()

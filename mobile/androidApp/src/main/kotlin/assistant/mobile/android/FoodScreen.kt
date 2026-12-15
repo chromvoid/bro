@@ -20,6 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Checkbox
@@ -107,15 +110,16 @@ internal fun FoodScreen(
     var selected by remember(lease.namespace, state?.selectedDay) { mutableStateOf(emptySet<String>()) }
     var grouping by remember(lease.namespace, state?.selectedDay) { mutableStateOf(false) }
     DisposableEffect(controller, lease, owner, initialDate) {
+        val visibilityOwner = Any()
         var firstActivation = true
         fun activate() {
-            controller.activate(if (firstActivation) initialDate else null)
+            controller.activate(if (firstActivation) initialDate else null, visibilityOwner)
             firstActivation = false
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> activate()
-                Lifecycle.Event.ON_STOP -> controller.deactivate()
+                Lifecycle.Event.ON_STOP -> controller.deactivate(visibilityOwner)
                 else -> Unit
             }
         }
@@ -123,7 +127,7 @@ internal fun FoodScreen(
         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) activate()
         onDispose {
             owner.lifecycle.removeObserver(observer)
-            controller.deactivate()
+            controller.deactivate(visibilityOwner)
         }
     }
     var addOpened by rememberSaveable(lease.namespace, initialDate, openAdd) { mutableStateOf(false) }
@@ -142,103 +146,118 @@ internal fun FoodScreen(
             onRefresh = { scope.launch { controller.refresh() } },
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("food_pull_refresh"),
         ) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp).testTag("screen_Food"),
+            LazyColumn(Modifier.fillMaxSize().testTag("screen_Food"), contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                TextButton(onClick = onOpenStats,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("open_FoodStats")) {
-                    Text(stringResource(DesignR.string.stats_title))
-                }
-                if (state == null) StatusMessage(GeneratedStrings.State.loading, "food_loading")
-                state?.let { current ->
-                    FoodDayNavigation(current) { day -> scope.launch { controller.selectDay(day) } }
-                    FoodQueryStatus(current.week, "week") { scope.launch { controller.refresh() } }
-                    FoodWeekStrip(current.selectedDay, current.today, current.week.data.orEmpty()) { day ->
-                        scope.launch { controller.selectDay(day) }
-                    }
-                    if (current.draft == null) FoodPending(current, controller)
-                    current.error?.let { ErrorMessage(it, "food_error") }
-                    FoodQueryStatus(current.day, "day") { scope.launch { controller.refresh() } }
-                    current.receipt?.let { receipt ->
-                        OutlinedCard(Modifier.fillMaxWidth().testTag("food_receipt")) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StatusMessage(if (receipt.kind == "operation.undo") GeneratedStrings.Common.undone
-                                    else GeneratedStrings.Food.receipt, "food_receipt_status")
-                                if (receipt.canUndo && current.canWrite) TextButton(
-                                    onClick = { scope.launch { controller.undo() } }, enabled = !current.busy,
-                                    modifier = Modifier.heightIn(min = 48.dp).testTag("food_undo"),
-                                ) { Text(stringResource(DesignR.string.common_undo)) }
-                            }
+                item(key = "summary", contentType = "summary") {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TextButton(onClick = onOpenStats,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("open_FoodStats")) {
+                            Text(stringResource(DesignR.string.stats_title))
                         }
-                    }
-                    if (!current.canRead) UnavailableCard()
-                    current.day.data?.let { day ->
-                        FoodDaySummary(day)
-                        if (current.canWrite) {
-                            Button(onClick = { scope.launch { controller.openAdd() } }, enabled = !current.busy,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("food_add")) {
-                                Text(stringResource(DesignR.string.food_add))
+                        if (state == null) StatusMessage(GeneratedStrings.State.loading, "food_loading")
+                        state?.let { current ->
+                            FoodDayNavigation(current) { day -> scope.launch { controller.selectDay(day) } }
+                            FoodQueryStatus(current.week, "week") { scope.launch { controller.refresh() } }
+                            FoodWeekStrip(current.selectedDay, current.today, current.week.data.orEmpty()) { day ->
+                                scope.launch { controller.selectDay(day) }
                             }
-                            Button(onClick = onOpenAssistant, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .testTag("food_open_assistant")) { Text(stringResource(DesignR.string.food_ask_assistant)) }
-                        }
-                        if (day.drafts.isNotEmpty()) FoodSection(DesignR.string.food_drafts, "food_drafts") {
-                            val missingQuantity = stringResource(DesignR.string.food_missing_quantity)
-                            val missingUnit = stringResource(DesignR.string.food_missing_unit)
-                            val missingSnapshot = stringResource(DesignR.string.food_missing_snapshot_id)
-                            day.drafts.forEach { draft ->
-                                Text(shownFoodName(draft.label), style = MaterialTheme.typography.bodyLarge)
-                                Text(localized(GeneratedStrings.Food.draftText(draft.missingFields.joinToString(", ") {
-                                    when (it) {
-                                        "quantity" -> missingQuantity
-                                        "unit" -> missingUnit
-                                        "snapshot_id" -> missingSnapshot
-                                        else -> it
+                            if (current.draft == null) FoodPending(current, controller)
+                            current.error?.let { ErrorMessage(it, "food_error") }
+                            FoodQueryStatus(current.day, "day") { scope.launch { controller.refresh() } }
+                            current.receipt?.let { receipt ->
+                                OutlinedCard(Modifier.fillMaxWidth().testTag("food_receipt")) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        StatusMessage(if (receipt.kind == "operation.undo") GeneratedStrings.Common.undone
+                                            else GeneratedStrings.Food.receipt, "food_receipt_status")
+                                        if (receipt.canUndo && current.canWrite) TextButton(
+                                            onClick = { scope.launch { controller.undo() } }, enabled = !current.busy,
+                                            modifier = Modifier.heightIn(min = 48.dp).testTag("food_undo"),
+                                        ) { Text(stringResource(DesignR.string.common_undo)) }
                                     }
-                                })), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        if (day.items.isEmpty() && day.drafts.isEmpty()) Text(stringResource(DesignR.string.food_empty_title),
-                            modifier = Modifier.testTag("food_empty"), style = MaterialTheme.typography.titleMedium)
-                        if (day.items.isNotEmpty()) {
-                            FoodHeading(DesignR.string.food_entries)
-                            if (current.canWrite && day.items.filterIsInstance<FoodEntry>().count { it.dishId == null } >= 2) {
-                                TextButton(onClick = { selecting = !selecting; selected = emptySet() },
-                                    enabled = !current.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("food_select")) {
-                                    Text(stringResource(if (selecting) DesignR.string.common_cancel else DesignR.string.food_select))
                                 }
                             }
-                            if (selecting && selected.size >= 2) Button(onClick = { grouping = true }, enabled = !current.busy,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("food_group")) {
-                                Text(stringResource(DesignR.string.food_group))
-                            }
-                            day.sections.forEach { section ->
-                                Text(foodMealKindLabel(section.kind), modifier = Modifier.semantics { heading() }
-                                    .testTag("food_meal_kind_${section.kind?.wire ?: "none"}"),
-                                    style = MaterialTheme.typography.titleMedium)
-                                section.meals.forEach { meal ->
-                                    FoodSection(null, "food_meal_${meal.key}") {
-                                        val time = meal.at?.let { foodTime(it, current.timezone) }
-                                        Text(if (time == null) stringResource(DesignR.string.food_no_time)
-                                            else if (section.kind != null) stringResource(DesignR.string.food_meal_logged_at, time)
-                                            else time, style = MaterialTheme.typography.labelLarge)
-                                        meal.items.forEach { item ->
-                                            FoodItemCard(item, current.canWrite, selecting, item.id in selected,
-                                                onToggle = { selected = if (item.id in selected) selected - item.id else selected + item.id },
-                                                onRepeat = { if (item is FoodDish) scope.launch { controller.repeatDish(item) } },
-                                                onOpen = { controller.beginEdit(item) })
+                            if (!current.canRead) UnavailableCard()
+                            current.day.data?.let { day ->
+                                FoodDaySummary(day)
+                                if (current.canWrite) {
+                                    Button(onClick = { scope.launch { controller.openAdd() } }, enabled = !current.busy,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("food_add")) {
+                                        Text(stringResource(DesignR.string.food_add))
+                                    }
+                                    Button(onClick = onOpenAssistant, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .testTag("food_open_assistant")) { Text(stringResource(DesignR.string.food_ask_assistant)) }
+                                }
+                                if (day.drafts.isNotEmpty()) FoodSection(DesignR.string.food_drafts, "food_drafts") {
+                                    val missingQuantity = stringResource(DesignR.string.food_missing_quantity)
+                                    val missingUnit = stringResource(DesignR.string.food_missing_unit)
+                                    val missingSnapshot = stringResource(DesignR.string.food_missing_snapshot_id)
+                                    day.drafts.forEach { draft ->
+                                        Text(shownFoodName(draft.label), style = MaterialTheme.typography.bodyLarge)
+                                        Text(localized(GeneratedStrings.Food.draftText(draft.missingFields.joinToString(", ") {
+                                            when (it) {
+                                                "quantity" -> missingQuantity
+                                                "unit" -> missingUnit
+                                                "snapshot_id" -> missingSnapshot
+                                                else -> it
+                                            }
+                                        })), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if (day.items.isEmpty() && day.drafts.isEmpty()) Text(stringResource(DesignR.string.food_empty_title),
+                                    modifier = Modifier.testTag("food_empty"), style = MaterialTheme.typography.titleMedium)
+                                if (day.items.isNotEmpty()) {
+                                    FoodHeading(DesignR.string.food_entries)
+                                    if (current.canWrite && day.items.filterIsInstance<FoodEntry>().count { it.dishId == null } >= 2) {
+                                        TextButton(onClick = { selecting = !selecting; selected = emptySet() },
+                                            enabled = !current.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("food_select")) {
+                                            Text(stringResource(if (selecting) DesignR.string.common_cancel else DesignR.string.food_select))
                                         }
                                     }
+                                    if (selecting && selected.size >= 2) Button(onClick = { grouping = true }, enabled = !current.busy,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("food_group")) {
+                                        Text(stringResource(DesignR.string.food_group))
+                                    }
                                 }
                             }
-                            if (day.items.any { it.estimated }) Text(stringResource(DesignR.string.food_estimated_legend),
-                                style = MaterialTheme.typography.bodySmall)
                         }
-                        if (day.completed) StatusMessage(GeneratedStrings.Food.completed, "food_day_completed")
-                        else if (current.canWrite && day.entries.isNotEmpty() && day.drafts.isEmpty() &&
-                            day.totals["energy_kcal"]?.complete == true) TextButton(
-                            onClick = { scope.launch { controller.completeDay() } }, enabled = !current.busy,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("food_complete_day"),
-                        ) { Text(stringResource(DesignR.string.food_complete)) }
+                    }
+                }
+                state?.takeIf { it.canRead }?.let { current ->
+                    current.day.data?.let { day ->
+                        day.sections.forEach { section ->
+                            val kind = section.kind?.wire ?: "none"
+                            item(key = "kind:$kind", contentType = "kind") {
+                                Text(foodMealKindLabel(section.kind), modifier = Modifier.semantics { heading() }
+                                    .testTag("food_meal_kind_$kind"), style = MaterialTheme.typography.titleMedium)
+                            }
+                            section.meals.forEach { meal ->
+                                item(key = "meal:$kind:${meal.key}", contentType = "time") {
+                                    val time = meal.at?.let { foodTime(it, current.timezone) }
+                                    Text(if (time == null) stringResource(DesignR.string.food_no_time)
+                                        else if (section.kind != null) stringResource(DesignR.string.food_meal_logged_at, time)
+                                        else time, style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.testTag("food_meal_${meal.key}"))
+                                }
+                                items(meal.items, key = { "food:${it.kind}:${it.id}" }, contentType = { it.kind }) { item ->
+                                    FoodItemCard(item, current.canWrite, selecting, item.id in selected,
+                                        onToggle = { selected = if (item.id in selected) selected - item.id else selected + item.id },
+                                        onRepeat = { if (item is FoodDish) scope.launch { controller.repeatDish(item) } },
+                                        onOpen = { controller.beginEdit(item) })
+                                }
+                            }
+                        }
+                        item(key = "completion", contentType = "completion") {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (day.items.any { it.estimated }) Text(stringResource(DesignR.string.food_estimated_legend),
+                                    style = MaterialTheme.typography.bodySmall)
+                                if (day.completed) StatusMessage(GeneratedStrings.Food.completed, "food_day_completed")
+                                else if (current.canWrite && day.entries.isNotEmpty() && day.drafts.isEmpty() &&
+                                    day.totals["energy_kcal"]?.complete == true) TextButton(
+                                    onClick = { scope.launch { controller.completeDay() } }, enabled = !current.busy,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("food_complete_day"),
+                                ) { Text(stringResource(DesignR.string.food_complete)) }
+                            }
+                        }
                     }
                 }
             }

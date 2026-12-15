@@ -72,6 +72,10 @@ import assistant.mobile.core.personal.personalAmountText
 import assistant.mobile.design.R as DesignR
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.launch
 
 private data class BodyFigureStatus(
@@ -396,7 +400,7 @@ private fun NativeBodyFigure(
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer); clock.reset() }
     }
-    Box(modifier.testTag("body_figure").onGloballyPositioned { coordinates ->
+    Box(modifier.heightIn(min = 380.dp).testTag("body_figure").onGloballyPositioned { coordinates ->
         val bounds = coordinates.boundsInWindow()
         visible = bounds.bottom > 0f && bounds.top < context.resources.displayMetrics.heightPixels && bounds.width > 0f
     }) {
@@ -439,9 +443,15 @@ private fun NativeBodyFigure(
             })
         }
         if (rendererFailed && assetFiles != null) {
-            val poster = remember(assetFiles, variant) { BitmapFactory.decodeFile(assetFiles.require("$variant.webp").absolutePath)?.asImageBitmap() }
-            if (poster != null) Image(poster, contentDescription = null, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().height(380.dp).testTag("body_figure_poster"))
+            val poster by produceState<ImageBitmap?>(null, assetFiles, variant) {
+                value = withContext(Dispatchers.IO) {
+                    BitmapFactory.decodeFile(assetFiles.require("$variant.webp").absolutePath)?.asImageBitmap()
+                }
+            }
+            poster?.let { image ->
+                Image(image, contentDescription = null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(380.dp).testTag("body_figure_poster"))
+            }
         }
         if (error != null) Column(Modifier.padding(16.dp).testTag("body_assets_error"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(when (error) {

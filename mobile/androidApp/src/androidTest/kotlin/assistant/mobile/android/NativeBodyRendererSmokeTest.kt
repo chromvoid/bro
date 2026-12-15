@@ -100,7 +100,7 @@ class NativeBodyRendererSmokeTest {
                         view.onYaw = { base = base.copy(yaw = it) }
                         view.onFrameTime = { nanos -> view.setFrame(clock.advance(nanos, base)) }
                         view.setFrame(base)
-                        view.loadFiles(files.require("male.glb"), files.require("male-lookaround.glb"))
+                        runBlocking { view.loadFiles(files.require("male.glb"), files.require("male-lookaround.glb")) }
                         view.setActive(true)
                     }
                 })
@@ -121,7 +121,7 @@ class NativeBodyRendererSmokeTest {
             if (variant != BodyVariant.Male) compose.runOnIdle {
                 clock.reset()
                 base = base.copy(visual = base.visual.copy(template = if (variant == BodyVariant.Female) BodyTemplate.Female else BodyTemplate.Male))
-                renderer!!.loadFiles(variantFiles.require("${variant.wire}.glb"), variantFiles.require("${variant.wire}-lookaround.glb"))
+                runBlocking { renderer!!.loadFiles(variantFiles.require("${variant.wire}.glb"), variantFiles.require("${variant.wire}-lookaround.glb")) }
             }
             awaitRenderer { it.loadedMorphTargetCount == 34 && it.renderedFrames >= loadedAtFrame + 8 }
             compose.runOnIdle {

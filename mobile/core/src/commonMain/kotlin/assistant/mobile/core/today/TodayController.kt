@@ -11,6 +11,8 @@ import assistant.mobile.core.SessionManager
 import assistant.mobile.core.nativeError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -43,6 +45,7 @@ class TodayController(
     private val http: NativeHttpClient,
     private val clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val timerClockMs: () -> Long = monotonicMillisClock(),
+    private val compute: CoroutineDispatcher,
 ) {
     private val mutableState = MutableStateFlow<TodayState?>(null)
     val state: StateFlow<TodayState?> = mutableState.asStateFlow()
@@ -50,8 +53,20 @@ class TodayController(
     private val timerNow = MutableStateFlow(0L)
     val timerNowMillis: StateFlow<Long> = timerNow.asStateFlow()
     private val visible = MutableStateFlow(false)
+    private val visibilityOwners = mutableSetOf<Any>()
     private var boundLease: SessionLease? = null
-    private val locks = TodayCard.entries.associateWith { Mutex() }
+    // Main-confined. A read that straddles an invalidation must not consume that event.
+    private class CardRead {
+        val lock = Mutex()
+        var version = 0L
+        var loadedAt: Long? = null
+
+        fun invalidate() {
+            version++
+            loadedAt = null
+        }
+    }
+    private val reads = TodayCard.entries.associateWith { CardRead() }
 
     init {
         scope.launch {
@@ -88,16 +103,22 @@ class TodayController(
                             }
                         }
                     }
-                    refresh()
+                    refresh(TodayCard.entries.toSet())
                 }
             }
         }
     }
 
-    fun activate() { visible.value = true }
-    fun deactivate() { visible.value = false }
+    fun activate(visibilityOwner: Any = this) {
+        visibilityOwners.add(visibilityOwner)
+        visible.value = true
+    }
+    fun deactivate(visibilityOwner: Any = this) {
+        visibilityOwners.remove(visibilityOwner)
+        visible.value = visibilityOwners.isNotEmpty()
+    }
 
-    suspend fun refresh() = refresh(TodayCard.entries.toSet())
+    suspend fun refresh() = refresh(TodayCard.entries.toSet(), force = true)
 
     /** Invalidations only reread the domains named by the shared SSE owner. */
     suspend fun invalidate(invalidation: EventInvalidation) {
@@ -119,59 +140,89 @@ class TodayController(
         if (visible.value) refresh(cards)
     }
 
-    suspend fun refreshCard(card: TodayCard) = locks.getValue(card).withLock {
-        val lease = sessions.lease() ?: return@withLock
-        bind(lease, sessions.identity.value)
-        val current = state.value ?: return@withLock
+    suspend fun refreshCard(card: TodayCard) = refreshCard(card, force = true)
+
+    private suspend fun refreshCard(card: TodayCard, force: Boolean) {
+        val read = reads.getValue(card)
+        val version = read.version
+        read.lock.withLock {
+            val lease = sessions.lease() ?: return@withLock
+            bind(lease, sessions.identity.value)
+            val last = read.loadedAt
+            if (last != null && timerClockMs() - last in 0L until REENTRY_MS &&
+                (!force || version != read.version)) return@withLock
+            val started = read.version
+            read.loadedAt = null
+            if (loadCard(card, lease) && started == read.version && sessions.isCurrent(lease)) {
+                read.loadedAt = timerClockMs()
+                read.version++
+            }
+        }
+    }
+
+    private suspend fun loadCard(card: TodayCard, lease: SessionLease): Boolean {
+        val current = state.value ?: return false
         val day = current.day
-        when (card) {
-            TodayCard.Food -> read(lease, day, "/v1/nutrition/day?date=$day",
+        return when (card) {
+            TodayCard.Food -> read(card, lease, day, "/v1/nutrition/day?date=$day",
                 { it.food }, { copy(food = it) }) { bytes -> decodeTodayFood(bytes).also { require(it.date == day) } }
-            TodayCard.Tasks -> read(lease, day, "/v1/tasks/items?view=today&sort=created&limit=5",
+            TodayCard.Tasks -> read(card, lease, day, "/v1/tasks/items?view=today&sort=created&limit=5",
                 { it.tasks }, { copy(tasks = it) }) { bytes -> decodeTodayTasks(bytes).also { require(it.today == day && it.timezone == current.timezone) } }
-            TodayCard.Timers -> read(lease, null, "/v1/timers/running",
+            TodayCard.Timers -> read(card, lease, null, "/v1/timers/running",
                 { it.timers }, { copy(timers = it) }) { bytes -> decodeTodayTimers(bytes, timerClockMs()) }
-            TodayCard.Notifications -> read(lease, null, "/v1/notifications?limit=50",
+            TodayCard.Notifications -> read(card, lease, null, "/v1/notifications?limit=50",
                 { it.notifications }, { copy(notifications = it) }, ::decodeTodayNotifications)
-            TodayCard.Personal -> read(lease, day, "/v1/personal/overview?date=$day",
+            TodayCard.Personal -> read(card, lease, day, "/v1/personal/overview?date=$day",
                 { it.personal }, { copy(personal = it) }) { bytes -> decodeTodayPersonal(bytes).also { require(it.date == day) } }
-            TodayCard.Steps -> read(lease, day, "/v1/personal/steps?date=$day",
+            TodayCard.Steps -> read(card, lease, day, "/v1/personal/steps?date=$day",
                 { it.steps }, { copy(steps = it) }) { bytes -> decodeTodayStepsOverride(bytes).also { require(it.date == day) } }
             TodayCard.WeightHistory -> {
                 val from = LocalDate.parse(day).minus(DatePeriod(days = 30))
-                read(lease, day, "/v1/personal/history?from=$from&to=$day&kind=weight",
+                read(card, lease, day, "/v1/personal/history?from=$from&to=$day&kind=weight",
                     { it.weightHistory }, { copy(weightHistory = it) }, ::decodeTodayWeightHistory)
             }
         }
     }
 
-    private suspend fun refresh(cards: Set<TodayCard>) = coroutineScope {
-        cards.map { card -> async { refreshCard(card) } }.awaitAll()
+    private suspend fun refresh(cards: Set<TodayCard>, force: Boolean = false) = coroutineScope {
+        cards.map { card -> async { refreshCard(card, force) } }.awaitAll()
         Unit
     }
 
     private suspend fun <T> read(
+        card: TodayCard,
         lease: SessionLease,
         day: String?,
         path: String,
         query: (TodayState) -> TodayQuery<T>?,
         replace: TodayState.(TodayQuery<T>) -> TodayState,
         decode: (ByteArray) -> T,
-    ) {
-        if (state.value?.let(query) == null) return
+    ): Boolean {
+        if (state.value?.let(query) == null) return false
+        val read = reads.getValue(card)
+        val version = read.version
         val timezone = if (day != null) state.value?.timezone else null
         change(lease, day, timezone) { query(this)?.let { replace(it.loading()) } ?: this }
         try {
             val response = http.request("GET", path, lease = lease)
             if (response is HttpOutcome.Success) {
-                val data = try { decode(response.body) } catch (_: Exception) {
+                val data = try { withContext(compute) { decode(response.body) } }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
                     change(lease, day, timezone) { query(this)?.let { replace(it.failed(GeneratedStrings.Today.cardError)) } ?: this }
-                    return
+                    return false
                 }
-                change(lease, day, timezone) { query(this)?.let { replace(it.loaded(data)) } ?: this }
-            } else change(lease, day, timezone) {
+                change(lease, day, timezone) {
+                    val previous = query(this) ?: return@change this
+                    if (version == read.version) replace(previous.loaded(data))
+                    else replace(previous.copy(loading = false))
+                }
+                return version == read.version
+            }
+            change(lease, day, timezone) {
                 query(this)?.let { replace(it.failed(nativeError(response))) } ?: this
             }
+            return false
         } catch (cancelled: CancellationException) {
             change(lease, day, timezone) { query(this)?.let { replace(it.copy(loading = false)) } ?: this }
             throw cancelled
@@ -201,6 +252,7 @@ class TodayController(
         val shifted = next.day != day || next.timezone != identity.timezone
         timerNow.value = timerClockMs()
         if (before != null && !shifted && before.scopes == identity.scopes && before.locale == identity.locale) return
+        reads.values.forEach { it.invalidate() }
         mutableState.value = project(next.copy(day = day, timezone = identity.timezone,
             locale = identity.locale,
             food = if (shifted) null else next.food,
@@ -223,6 +275,7 @@ class TodayController(
     }
 
     private fun markStale(card: TodayCard) {
+        reads.getValue(card).invalidate()
         mutableState.update { current -> current?.run {
             when (card) {
                 TodayCard.Food -> copy(food = food?.copy(stale = food.data != null))
@@ -237,6 +290,7 @@ class TodayController(
     }
 
     private companion object {
+        const val REENTRY_MS = 15_000L
         val datedCards = setOf(TodayCard.Food, TodayCard.Tasks, TodayCard.Personal, TodayCard.Steps, TodayCard.WeightHistory)
     }
 }

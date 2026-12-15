@@ -128,5 +128,9 @@ fun newestTask(first: Task?, second: Task?, discussionSource: Task? = null): Tas
     val newest = if (first == null || second != null && second.revision > first.revision) second else first
     return newest?.copy(discussion = discussionSource?.takeIf { it.id == newest.id }?.discussion ?: newest.discussion ?: first?.discussion ?: second?.discussion)
 }
-fun previousSibling(tasks: List<Task>, task: Task): Task? = tasks.take(tasks.indexOfFirst { it.id == task.id }.coerceAtLeast(0))
-    .lastOrNull { it.listId == task.listId && it.parentId == task.parentId }
+fun previousSiblingIds(tasks: List<Task>): Map<String, String> = buildMap {
+    val last = mutableMapOf<Pair<String?, String?>, String>()
+    for (task in tasks) {
+        last.put(task.listId to task.parentId, task.id)?.let { put(task.id, it) }
+    }
+}

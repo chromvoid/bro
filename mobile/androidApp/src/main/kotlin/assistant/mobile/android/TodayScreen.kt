@@ -124,18 +124,19 @@ internal fun TodayScreen(
     val scope = rememberCoroutineScope()
     var refreshing by remember(controller, lease.namespace) { mutableStateOf(false) }
     DisposableEffect(controller, lease, owner) {
+        val visibilityOwner = Any()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> controller.activate()
-                Lifecycle.Event.ON_STOP -> controller.deactivate()
+                Lifecycle.Event.ON_START -> controller.activate(visibilityOwner)
+                Lifecycle.Event.ON_STOP -> controller.deactivate(visibilityOwner)
                 else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)
-        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate()
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate(visibilityOwner)
         onDispose {
             owner.lifecycle.removeObserver(observer)
-            controller.deactivate()
+            controller.deactivate(visibilityOwner)
         }
     }
     val refresh = {
