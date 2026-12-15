@@ -6,7 +6,7 @@ import RankBars from '../charts/RankBars.vue'
 import SignedBars from '../charts/SignedBars.vue'
 import { axis } from '../charts/geometry'
 import type { PositionItem } from '../contracts'
-import { inUnit, month, percent, price } from '../format'
+import { breakEvenPrice, inUnit, month, percent, price } from '../format'
 import { errorText, t } from '../labels'
 import { PERIODS, valueOf, type Trading } from '../model'
 import Chips from '../parts/Chips.vue'
@@ -54,7 +54,7 @@ const units = computed(() => {
 })
 /** What the open positions are sorted by, largest first. */
 type Sort = 'value' | 'unrealized' | 'result'
-const COLUMNS = ['value', 'entry', 'unrealized', 'result'] as const
+const COLUMNS = ['value', 'break_even', 'unrealized', 'result'] as const
 const sort = ref<Sort>('value')
 const num = (value: string | null | undefined) => (value ? Number(value) : Number.NEGATIVE_INFINITY)
 const open = computed(() =>
@@ -71,6 +71,8 @@ const money = (value: string | null | undefined, sign = false) =>
   value == null ? t('calculation_unknown') : inUnit(value, unit.value, sign)
 const cost = (value: string | null | undefined) =>
   value == null ? t('calculation_unknown') : price(value, unit.value)
+const prices = (item: PositionItem) =>
+  t('break_even_to_mark', breakEvenPrice(item.break_even, unit.value), cost(item.mark))
 const result = (value: string | null | undefined, pct?: string | null) =>
   value == null
     ? t('calculation_unknown')
@@ -111,14 +113,12 @@ const columnLabel = (column: (typeof COLUMNS)[number]) =>
   t(
     column === 'value'
       ? 'column_value'
-      : column === 'entry'
-        ? 'column_entry'
+      : column === 'break_even'
+        ? 'column_break_even'
         : column === 'unrealized'
           ? 'column_open'
           : 'pnl_column_result_all',
   )
-const entry = (item: PositionItem) =>
-  item.avg_entry ? t('entry_to_mark', cost(item.avg_entry), cost(item.mark)) : cost(item.mark)
 const months = computed(() =>
   (list.value?.totals.realized_by_month ?? []).map((item) => ({
     key: item.month,
@@ -250,7 +250,9 @@ const lifetimeTotals = computed(() => {
             >
               <span>{{ t('column_coin') }}</span>
               <template v-for="column in COLUMNS" :key="column">
-                <span v-if="column === 'entry'" class="text-right">{{ columnLabel(column) }}</span>
+                <span v-if="column === 'break_even'" class="text-right">
+                  {{ columnLabel(column) }}
+                </span>
                 <button
                   v-else
                   type="button"
@@ -274,27 +276,23 @@ const lifetimeTotals = computed(() => {
                   class="hover:bg-muted/50 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-left md:grid-cols-[minmax(0,1.2fr)_1fr_1.4fr_1fr_1fr_1.5rem]"
                   @click="go(item.coin)"
                 >
-                  <span class="min-w-0">
-                    <span class="block font-medium">{{ item.coin }}</span>
-                    <span
-                      class="text-muted-foreground block truncate text-xs tabular-nums md:hidden"
-                    >
-                      {{ entry(item) }}
-                    </span>
+                  <span class="min-w-0 font-medium">{{ item.coin }}</span>
+                  <span class="text-right font-medium tabular-nums md:font-normal">
+                    {{ money(item.value) }}
                   </span>
-                  <span class="text-right md:hidden">
-                    <span class="block font-medium tabular-nums">{{ money(item.value) }}</span>
-                    <span :class="['block text-xs tabular-nums', tone(item.unrealized)]">
+                  <span class="col-span-2 text-sm tabular-nums md:hidden">
+                    {{ prices(item) }}
+                  </span>
+                  <span class="text-muted-foreground col-span-2 text-xs md:hidden">
+                    {{ t('column_open') }}
+                    <span :class="['tabular-nums', tone(item.unrealized)]">
                       {{ result(item.unrealized, item.unrealized_pct) }}
                     </span>
                   </span>
-                  <span class="hidden text-right tabular-nums md:block">{{
-                    money(item.value)
-                  }}</span>
                   <span
                     class="text-muted-foreground hidden text-right text-sm tabular-nums md:block"
                   >
-                    {{ cost(item.avg_entry) }} → {{ cost(item.mark) }}
+                    {{ breakEvenPrice(item.break_even, unit) }} → {{ cost(item.mark) }}
                   </span>
                   <span :class="['hidden text-right tabular-nums md:block', tone(item.unrealized)]">
                     {{ result(item.unrealized) }}

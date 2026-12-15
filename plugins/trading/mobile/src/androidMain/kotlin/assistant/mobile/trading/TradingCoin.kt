@@ -51,7 +51,13 @@ internal fun TradingCoin(state: TradingState, controller: TradingController, nav
                 Text(tradingText("traded_against", against), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { controller.count(against) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(tradingText("show_in", against)) }
             }
-            TradingMetric(tradingText("coin_result"), result(position.result), position.result, large = true)
+            TradingSection {
+                TradingMetric(tradingText("break_even"), breakEvenPrice(position.breakEven, unit), large = true)
+                if (position.cycleStartedAt != null && position.breakEven != null) {
+                    Text(tradingText("break_even_since", TradingFormat.dateTime(position.cycleStartedAt)), style = MaterialTheme.typography.bodySmall)
+                }
+                TradingLine(tradingText("mark_price"), cost(position.mark))
+            }
             TradingSection(tradingText("price_chart")) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -77,7 +83,6 @@ internal fun TradingCoin(state: TradingState, controller: TradingController, nav
                                     tradingText(if (sell) "chart_sold" else "chart_bought", "${TradingFormat.amount(trade.qty)} ${chart.coin}", cost(trade.price)))
                             }
                             val levels = listOf(
-                                Triple(chart.lines.avgEntry, "level_entry", "chart-3"),
                                 Triple(chart.lines.breakEven, "level_even", "chart-2"),
                                 Triple(chart.lines.coreEntry, "level_core", "chart-4"),
                             ).mapNotNull { (raw, label, token) ->
@@ -94,20 +99,25 @@ internal fun TradingCoin(state: TradingState, controller: TradingController, nav
                 }
             }
             TradingSection {
-                TradingMetric(tradingText("avg_entry"), cost(position.avgEntry), large = true)
-                Text(tradingText("avg_entry_hint"), style = MaterialTheme.typography.bodySmall)
-                TradingLine(tradingText("mark_price"), cost(position.mark))
-                TradingLine(tradingText("break_even"), if (TradingFormat.negative(position.breakEven)) tradingText("break_even_done") else cost(position.breakEven))
-                if (position.cycleStartedAt != null && position.breakEven != null) Text(tradingText("break_even_since", TradingFormat.dateTime(position.cycleStartedAt)), style = MaterialTheme.typography.bodySmall)
-                position.realizedInCycle?.let { TradingLine(tradingText("realized_cycle"), result(it), it) }
-                TradingLine(tradingText("avg_buy"), cost(position.avgBuy))
-            }
-            TradingSection {
-                TradingMetric(tradingText("unrealized"), result(position.unrealized, position.unrealizedPct), position.unrealized, large = true)
+                TradingMetric(tradingText("coin_result"), result(position.result), position.result)
+                TradingLine(tradingText("unrealized"), result(position.unrealized, position.unrealizedPct), position.unrealized)
                 TradingLine(tradingText("realized_range"), result(position.realizedInRange), position.realizedInRange)
                 TradingLine(tradingText("realized"), result(position.realized), position.realized)
                 if (position.income == null || TradingFormat.nonZero(position.income)) TradingLine(tradingText("income"), result(position.income), position.income)
-                TradingLine(tradingText("fees"), money(position.fees))
+            }
+            TradingSection {
+                var details by remember(state.coin) { mutableStateOf(false) }
+                TextButton(onClick = { details = !details }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(tradingText("calc_details"))
+                }
+                if (details) {
+                    Text(tradingText("avg_entry_hint"), style = MaterialTheme.typography.bodySmall)
+                    TradingLine("${tradingText("avg_entry")} · ${summary.lotMethod.uppercase()}", cost(position.avgEntry))
+                    TradingLine(tradingText("open_cost"), money(summary.openCost))
+                    TradingLine(tradingText("fees"), money(position.fees))
+                    TradingLine(tradingText("avg_buy"), cost(position.avgBuy))
+                    position.realizedInCycle?.let { TradingLine(tradingText("realized_cycle"), result(it), it) }
+                }
             }
             if (summary.realizedByMonth.isNotEmpty()) TradingSection(tradingText("realized_by_month")) {
                 Text(tradingText(state.period.label), style = MaterialTheme.typography.bodySmall)

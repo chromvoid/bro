@@ -100,7 +100,6 @@
     <string name="trading_chart_sold">"продано %1$s по %2$s"</string>
     <string name="trading_chart_same_unit">"В %1$s цена %1$s всегда 1: выберите другую единицу, чтобы увидеть график."</string>
     <string name="trading_chart_empty" formatted="false">"Для этой монеты нет цен за выбранное время."</string>
-    <string name="trading_level_entry" formatted="false">"вход"</string>
     <string name="trading_level_even" formatted="false">"безубыток"</string>
     <string name="trading_level_core" formatted="false">"основа"</string>
     <string name="trading_legend_buy" formatted="false">"покупки"</string>
@@ -111,11 +110,11 @@
     <string name="trading_back_positions" formatted="false">"Позиции"</string>
     <string name="trading_column_coin" formatted="false">"Монета"</string>
     <string name="trading_column_value" formatted="false">"Стоимость"</string>
-    <string name="trading_column_entry" formatted="false">"Вход → цена"</string>
-    <string name="trading_column_open" formatted="false">"По остатку"</string>
+    <string name="trading_column_break_even" formatted="false">"Безубыток → рынок"</string>
+    <string name="trading_column_open" formatted="false">"По открытым лотам"</string>
     <string name="trading_column_result" formatted="false">"Итог"</string>
     <string name="trading_sort_by">"Сортировать по: %1$s"</string>
-    <string name="trading_entry_to_mark">"вход %1$s → %2$s"</string>
+    <string name="trading_break_even_to_mark">"Безубыток %1$s · рынок %2$s"</string>
     <string name="trading_position_value" formatted="false">"Стоимость позиции"</string>
     <string name="trading_method_lifo" formatted="false">"последние покупки"</string>
     <string name="trading_method_fifo" formatted="false">"самые старые покупки"</string>
@@ -143,13 +142,13 @@
     <string name="trading_portfolio_shares_unknown" formatted="false">"Доли активов не определены: для части монет нет оценки стоимости."</string>
     <string name="trading_realized_range" formatted="false">"Закрытые сделки за период"</string>
     <string name="trading_realized" formatted="false">"Закрытые сделки за всё время"</string>
-    <string name="trading_unrealized" formatted="false">"Результат по остатку"</string>
+    <string name="trading_unrealized" formatted="false">"Результат по открытым лотам"</string>
     <string name="trading_income" formatted="false">"Доход Earn и бонусы"</string>
     <string name="trading_income_range" formatted="false">"Доход Earn и бонусы за период"</string>
     <string name="trading_fees" formatted="false">"Комиссии"</string>
     <string name="trading_portfolio_positions" formatted="false">"Позиции без стейблкоинов"</string>
     <string name="trading_avg_entry" formatted="false">"Средняя цена входа"</string>
-    <string name="trading_avg_entry_hint" formatted="false">"Цена того, что держится сейчас, по всем парам, вводам и выводам."</string>
+    <string name="trading_avg_entry_hint" formatted="false">"Средняя цена оставшихся покупок зависит от того, какие покупки закрывают продажи."</string>
     <string name="trading_coin_result" formatted="false">"Итог за всё время"</string>
     <string name="trading_core_title" formatted="false">"Долгосрочная часть"</string>
     <string name="trading_core_none" formatted="false">"Основа не отмечена. Отметьте монеты, которые держите долго: сделки поверх них будут считаться отдельно, а продажа из основы останется открытой, пока вы её не откупите."</string>
@@ -168,7 +167,7 @@
     <string name="trading_core_lot">"%1$s по %2$s · основа"</string>
     <string name="trading_realized_cycle" formatted="false">"Реализовано в текущем цикле"</string>
     <string name="trading_break_even" formatted="false">"Цена безубыточности"</string>
-    <string name="trading_break_even_since">"с %1$s: вложено за вычетом возвратов на одну монету"</string>
+    <string name="trading_break_even_since">"За цикл с %1$s вычитаем выручку от продаж из вложений и делим разницу на оставшееся количество монет."</string>
     <string name="trading_break_even_done" formatted="false">"в плюсе при любой цене"</string>
     <string name="trading_mark_price" formatted="false">"Рыночная цена"</string>
     <string name="trading_held" formatted="false">"На счетах"</string>
@@ -361,7 +360,7 @@
     <string name="trading_recent_results">"Последние начисления и результаты сделок · %1$s · до 20 записей"</string>
     <string name="trading_realized_event" formatted="false">"Результат сделки"</string>
     <string name="trading_method_save" formatted="false">"Сохранить метод по умолчанию"</string>
-    <string name="trading_method_label" formatted="false">"Метод расчёта себестоимости"</string>
+    <string name="trading_method_label" formatted="false">"Порядок списания лотов"</string>
     <string name="trading_method_preview" formatted="false">"Выбор действует для просмотра. Сохраните его, чтобы применять по умолчанию."</string>
     <string name="trading_leaders" formatted="false">"Наибольшая прибыль"</string>
     <string name="trading_losses" formatted="false">"Наибольшие убытки"</string>

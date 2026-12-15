@@ -3,6 +3,7 @@
  * binary floating point. A missing value is a dash, never zero.
  */
 import type { Freshness } from './contracts'
+import { t } from './labels'
 
 export const MISSING = '—'
 const NBSP = ' '
@@ -88,6 +89,11 @@ export function price(value: string | null | undefined, unit: string): string {
   if (unit !== 'USD' || value == null) return inUnit(value, unit)
   const rounded = roundDecimal(value, priceDecimals(value))
   return rounded === null ? MISSING : `${groupThousands(rounded)}${NBSP}$`
+}
+
+export function breakEvenPrice(value: string | null | undefined, unit: string): string {
+  if (value == null) return t('calculation_unknown')
+  return value.startsWith('-') ? t('break_even_done') : price(value, unit)
 }
 
 /** A quote-currency amount: «+12.34 USDT». */

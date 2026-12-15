@@ -389,6 +389,13 @@ private fun TradingResultSplit(realized: String?, unrealized: String?, realizedT
 internal val TradingStables = setOf("USDT", "USDC", "FDUSD", "USDE", "DAI", "TUSD")
 
 @Composable
+internal fun breakEvenPrice(value: String?, unit: String): String = when {
+    value == null -> tradingText("calculation_unknown")
+    TradingFormat.negative(value) -> tradingText("break_even_done")
+    else -> TradingFormat.price(value, unit)
+}
+
+@Composable
 internal fun TradingCountSettings(state: TradingState, controller: TradingController, coin: String? = null, showError: Boolean = true) {
     val scope = rememberCoroutineScope()
     var unitMenu by remember { mutableStateOf(false) }
@@ -415,12 +422,15 @@ internal fun TradingCountSettings(state: TradingState, controller: TradingContro
         }
         Column {
             OutlinedButton(onClick = { methodMenu = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("trading_method_menu")) {
-                Text(tradingText(when (state.shownMethod) { "lifo", "fifo" -> "method_button_${state.shownMethod}"; else -> "unknown_value" }))
+                Text(tradingText("method_label"))
             }
             DropdownMenu(expanded = methodMenu, onDismissRequest = { methodMenu = false }) {
                 DropdownMenuItem(text = { Text(tradingText("lot_method")) }, enabled = false, onClick = {})
                 listOf("lifo", "fifo").forEach { method -> DropdownMenuItem(text = {
-                    Column { Text(tradingText("method_$method")); Text(tradingText("method_hint_$method"), style = MaterialTheme.typography.bodySmall) }
+                    Column {
+                        Text(tradingText("method_$method") + if (method == state.shownMethod) " ✓" else "")
+                        Text(tradingText("method_hint_$method"), style = MaterialTheme.typography.bodySmall)
+                    }
                 }, onClick = { methodMenu = false; scope.launch { controller.useMethod(method) } }, enabled = !state.acting && state.pendingWrites.none { it.tool == "positions.method" },
                     modifier = Modifier.testTag("trading_method_$method")) }
             }
@@ -500,10 +510,9 @@ private fun TradingPositionRow(item: PositionItem, unit: String, closed: Boolean
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TradingLine(item.coin, if (closed) result else value, if (closed) item.result else null)
         if (!closed) {
-            Text(item.avgEntry?.let { tradingText("entry_to_mark", TradingFormat.price(it, unit), TradingFormat.price(item.mark, unit)) }
-                ?: TradingFormat.price(item.mark, unit), style = MaterialTheme.typography.bodySmall)
-            Text((item.unrealized?.let { TradingFormat.money(it, unit, true) } ?: unknown) +
-                (item.unrealizedPct?.let { " (${TradingFormat.percent(it)})" } ?: ""), color = tradingValueColor(item.unrealized), style = MaterialTheme.typography.bodySmall)
+            Text(tradingText("break_even_to_mark", breakEvenPrice(item.breakEven, unit), item.mark?.let { TradingFormat.price(it, unit) } ?: unknown))
+            TradingLine(tradingText("column_open"), (item.unrealized?.let { TradingFormat.money(it, unit, true) } ?: unknown) +
+                (item.unrealizedPct?.let { " (${TradingFormat.percent(it)})" } ?: ""), item.unrealized)
         }
     }
     HorizontalDivider()

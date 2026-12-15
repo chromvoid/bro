@@ -18,7 +18,7 @@ export interface Level {
   key: string
   value: number
   label: string
-  tone: 'entry' | 'even' | 'core'
+  tone: 'even' | 'core'
 }
 const props = withDefaults(
   defineProps<{
@@ -39,7 +39,6 @@ const gutter = ref(PAD.left)
 // The dashed line carries the level's colour; its label names it in text colour, because chart
 // colours are marks (3:1), not text (4.5:1).
 const TONES = {
-  entry: 'stroke-chart-3',
   even: 'stroke-chart-2',
   core: 'stroke-chart-4',
 } as const

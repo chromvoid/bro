@@ -6,7 +6,7 @@ import type { PluginHost } from '@/plugins/api'
 import PriceChart, { type Level, type Trade } from '../charts/PriceChart.vue'
 import SignedBars from '../charts/SignedBars.vue'
 import { axis } from '../charts/geometry'
-import { amount, date, dateTime, inUnit, month, percent, price } from '../format'
+import { amount, breakEvenPrice, date, dateTime, inUnit, month, percent, price } from '../format'
 import { errorText, t } from '../labels'
 import { PERIODS, valueOf, type Trading } from '../model'
 import Chips from '../parts/Chips.vue'
@@ -76,11 +76,6 @@ const result = (value: string | null | undefined, pct?: string | null) =>
   value == null
     ? t('calculation_unknown')
     : `${money(value, true)}${pct ? ` (${percent(pct)})` : ''}`
-const breakEven = computed(() => {
-  const value = summary.value
-  if (!value?.break_even) return t('calculation_unknown')
-  return negative(value.break_even) ? t('break_even_done') : cost(value.break_even)
-})
 const against = computed(() => {
   const coin = summary.value?.traded_against
   return coin && !STABLES.has(coin) && coin !== unit.value ? coin : null
@@ -132,7 +127,6 @@ const series = computed(() => {
   const add = (key: string, raw: string | null | undefined, label: string, tone: Level['tone']) => {
     if (raw && !negative(raw)) levels.push({ key, value: Number(raw), label, tone })
   }
-  add('entry', value.lines.avg_entry, t('level_entry'), 'entry')
   add('even', value.lines.break_even, t('level_even'), 'even')
   add('core', value.lines.core_entry, t('level_core'), 'core')
   return { points, trades, levels }
@@ -194,17 +188,21 @@ const links = ['trades', 'orders', 'cashflow'] as const
           </p>
         </div>
         <div class="text-right">
-          <p class="text-muted-foreground text-sm">{{ t('unrealized') }}</p>
-          <p :class="['text-2xl font-semibold tabular-nums', tone(summary.unrealized)]">
-            {{ result(summary.unrealized, summary.unrealized_pct) }}
+          <p class="text-muted-foreground text-sm">{{ t('break_even') }}</p>
+          <p class="text-2xl font-semibold tabular-nums" data-testid="break-even">
+            {{ breakEvenPrice(summary.break_even, unit) }}
+          </p>
+          <p class="text-muted-foreground text-sm tabular-nums">
+            {{ t('mark_price') }} · {{ cost(summary.mark) }}
           </p>
         </div>
       </header>
-      <dl class="bg-card grid gap-2 rounded-3xl border p-4 sm:grid-cols-3 md:col-span-2">
-        <Line :label="t('mark_price')" :value="cost(summary.mark)" />
-        <Line :label="t('avg_entry')" :value="cost(summary.avg_entry)" />
-        <Line :label="t('break_even')" :value="breakEven" />
-      </dl>
+      <p
+        v-if="summary.cycle_started_at && summary.break_even"
+        class="text-muted-foreground text-sm md:col-span-2"
+      >
+        {{ t('break_even_since', dateTime(summary.cycle_started_at, zone)) }}
+      </p>
       <nav class="flex flex-wrap gap-2 md:col-span-2" :aria-label="summary.coin">
         <Button
           v-for="link in links"
@@ -253,16 +251,7 @@ const links = ['trades', 'orders', 'cashflow'] as const
             <span><span class="text-success">▲</span> {{ t('legend_buy') }}</span>
             <span><span class="text-destructive">▼</span> {{ t('legend_sell') }}</span>
             <span v-for="level in series?.levels ?? []" :key="level.key">
-              <span
-                :class="
-                  level.tone === 'entry'
-                    ? 'text-chart-3'
-                    : level.tone === 'even'
-                      ? 'text-chart-2'
-                      : 'text-chart-4'
-                "
-                >- - -</span
-              >
+              <span :class="level.tone === 'even' ? 'text-chart-2' : 'text-chart-4'"> - - - </span>
               {{ level.label }} {{ shown(level.value) }}
             </span>
           </p>
@@ -283,7 +272,10 @@ const links = ['trades', 'orders', 'cashflow'] as const
         </p>
         <dl class="divide-y">
           <Line :label="t('realized')" :value="result(summary.realized)" />
-          <Line :label="t('unrealized')" :value="result(summary.unrealized)" />
+          <Line
+            :label="t('unrealized')"
+            :value="result(summary.unrealized, summary.unrealized_pct)"
+          />
           <Line :label="t('income')" :value="result(summary.income)" />
         </dl>
         <p class="text-muted-foreground text-xs">{{ t('result_hint') }}</p>
@@ -292,6 +284,10 @@ const links = ['trades', 'orders', 'cashflow'] as const
         <summary class="cursor-pointer font-medium">{{ t('calc_details') }}</summary>
         <p class="text-muted-foreground text-sm">{{ t('avg_entry_hint') }}</p>
         <dl class="divide-y">
+          <Line
+            :label="t('avg_entry') + ' · ' + summary.lot_method.toUpperCase()"
+            :value="cost(summary.avg_entry)"
+          />
           <Line :label="t('position_value')" :value="money(summary.value)" />
           <Line :label="t('open_cost')" :value="money(summary.open_cost)" />
           <Line :label="t('fees')" :value="money(summary.fees)" />
@@ -302,12 +298,6 @@ const links = ['trades', 'orders', 'cashflow'] as const
             :value="result(summary.realized_in_cycle)"
           />
         </dl>
-        <p
-          v-if="summary.cycle_started_at && summary.break_even"
-          class="text-muted-foreground text-xs"
-        >
-          {{ t('break_even_since', dateTime(summary.cycle_started_at, zone)) }}
-        </p>
         <template v-if="summary.recent_results.length">
           <h4 class="pt-2 text-sm font-medium">
             {{ t('recent_results', t(pnl.period.value.label)) }}

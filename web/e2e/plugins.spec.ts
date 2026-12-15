@@ -42,10 +42,10 @@ test('the trading module shows the portfolio and moves between its screens', asy
   // A coin opens its own page, which is an address too.
   await page.getByTestId('positions').getByRole('button', { name: /LTC/ }).click()
   await expect(page).toHaveURL(new RegExp(`/plugins/${INSTALLATION}/position\\?coin=LTC$`))
-  await expect(page.getByTestId('pnl')).toContainText('Средняя цена входа')
+  await expect(page.getByTestId('break-even')).toHaveText(`80,05${NB}$`)
   // The coin's price with its trades, and its realized result by month.
   await expect(page.getByRole('img', { name: 'Цена и сделки' })).toBeVisible()
-  await expect(page.getByTestId('price-chart')).toContainText('вход')
+  await expect(page.getByTestId('price-chart')).toContainText('безубыток')
   await expect(page.getByRole('img', { name: 'Реализовано по месяцам' })).toBeVisible()
   await page.getByRole('button', { name: 'Результат', exact: true }).first().click()
   await expect(page.getByTestId('months')).toBeVisible()
