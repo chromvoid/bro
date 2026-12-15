@@ -1,13 +1,10 @@
 package assistant.mobile.android
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import assistant.mobile.design.ui.NavigationMotion
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.drawWithContent
@@ -498,9 +495,6 @@ private fun SignedInApp(
         backStack.openRoot(destination)
     }
     val currentDestination = backStack.lastOrNull() as? Destination
-    val waking = launch?.takeIf { it.active }
-    val showWake = currentDestination == Destination.Section(FamilyScreen.Today) && !callState.busy && !dictating
-    if (waking != null && !showWake) LaunchedEffect(waking) { waking.active = false }
     val taskScreenVisible = when (currentDestination) {
         is Destination.Section -> currentDestination.screen == FamilyScreen.Tasks
         is Destination.TaskList, is Destination.TaskNew -> true
@@ -751,6 +745,10 @@ private fun SignedInApp(
     }
     val imeVisible = WindowInsets.isImeVisible
     val tabBarVisible = currentDestination?.hasTabBar() == true && !imeVisible
+    // openRoot replaces the previous tab entry, including its saveable state.
+    val foodScroll = rememberLazyListState()
+    val tasksScroll = rememberLazyListState()
+    val chatScroll = rememberLazyListState()
     val density = LocalDensity.current
     var panelsHeight by remember { mutableStateOf(0.dp) }
     var tabHeight by remember { mutableStateOf(0.dp) }
@@ -763,9 +761,7 @@ private fun SignedInApp(
                     SpeechPlayerPanel(speech, onOpenSettings = { backStack.pushOnce(Destination.Section(FamilyScreen.SpeechSettings)) },
                         navigationBarInset = !tabBarVisible)
                 }
-                AnimatedVisibility(visible = tabBarVisible,
-                    enter = slideInVertically(tween(NavigationMotion.ChatMs)) { it },
-                    exit = slideOutVertically(tween(NavigationMotion.ChatMs)) { it }) {
+                if (tabBarVisible) {
                     Box(Modifier.onSizeChanged { tabHeight = with(density) { it.height.toDp() } }) {
                         NativeTabBar(identity?.scopes.orEmpty(), currentDestination?.primarySection(),
                             onOpen = { openTopLevel(Destination.Section(it)) }, onVoice = dictate)
@@ -775,11 +771,11 @@ private fun SignedInApp(
         },
     ) { padding ->
         fun shellEntry(destination: Destination, content: @Composable () -> Unit): NavEntry<NavKey> {
-            val topLevel = destination.isTopLevel() && destination.primarySection() != FamilyScreen.Assistant
+            val topLevel = destination.isTopLevel()
             val chrome = NativeChrome(
                 onBack = goBack.takeIf { !topLevel && backStack.size > 1 },
                 leading = if (destination == Destination.Section(FamilyScreen.Today)) {
-                    { TodayPushistik(waking, toAssistant) }
+                    { TodayPushistik(launch, toAssistant) }
                 } else null,
                 actions = {
                     if (topLevel) NativeShellActions(currentIdentity.value, currentUnread.value,
@@ -788,7 +784,7 @@ private fun SignedInApp(
                         onProfile = { showProfile = true })
                 },
             )
-            return NavEntry(destination, metadata = destination.motion()) {
+            return NavEntry(destination, metadata = destination.motionMetadata()) {
                 CompositionLocalProvider(LocalNativeChrome provides chrome) {
                     val firstDraw = remember(destination) { FirstSceneDraw(destination) }
                     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -799,16 +795,15 @@ private fun SignedInApp(
                         lifecycle.addObserver(observer)
                         onDispose { lifecycle.removeObserver(observer) }
                     }
-                    // The scaffold measures the bars before the body. Read the heights in layout so
-                    // the incoming chat and the outgoing tab keep independent bottom insets.
-                    val reserveTabs = destination.hasTabBar() && (!imeVisible ||
-                        currentDestination?.hasTabBar() == false)
+                    // Read bar heights in layout and keep each scene's own bottom inset.
+                    val reserveTabs = destination.hasTabBar() && !imeVisible
                     val insets = remember(padding, reserveTabs) {
                         object : PaddingValues by padding {
                             override fun calculateBottomPadding() = panelsHeight + if (reserveTabs) tabHeight else 0.dp
                         }
                     }
                     Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)
+                        .background(MaterialTheme.colorScheme.background)
                         .drawWithContent { firstDraw.draw { drawContent() } }) { content() }
                 }
             }
@@ -816,8 +811,9 @@ private fun SignedInApp(
         NavDisplay(
             backStack = backStack,
             onBack = goBack,
-            transitionSpec = { detailMotion(back = false) },
-            popTransitionSpec = { detailMotion(back = true) },
+            transitionSpec = { sceneTransition(initialState, targetState, back = false) },
+            popTransitionSpec = { sceneTransition(initialState, targetState, back = true) },
+            predictivePopTransitionSpec = { sceneTransition(initialState, targetState, back = true, predictive = true) },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             entryProvider = { key ->
                 when (val destination = key as Destination) {
@@ -890,11 +886,11 @@ private fun SignedInApp(
                                 onOpenGlasses = { backStack.pushOnce(Destination.Glasses) },
                                 ring = writableRing, ringCollectors = ringCollectors,
                                 onOpenRingOriginals = { metric -> openSourceHistory(metric, 7) })
-                            FamilyScreen.Food -> FoodScreen(food, lease,
+                            FamilyScreen.Food -> FoodScreen(food, lease, scroll = foodScroll,
                                 onOpenStats = { navigate(FamilyScreen.FoodStats) },
                                 onOpenAssistant = { navigate(FamilyScreen.Assistant) })
                             FamilyScreen.FoodStats -> FoodStatsScreen(foodStats, lease, onBack = goBack)
-                            FamilyScreen.Tasks -> TasksScreen(tasks, lease, taskImages, openTask, createTask,
+                            FamilyScreen.Tasks -> TasksScreen(tasks, lease, taskImages, openTask, createTask, scroll = tasksScroll,
                                 onListAccess = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.ListAccess, id)) })
                             FamilyScreen.Timers -> TimersScreen(timers, lease,
                                 onOpenTask = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id)) })
@@ -929,6 +925,7 @@ private fun SignedInApp(
                                 onOpen = { id -> if (id == null) navigate(FamilyScreen.Shared)
                                     else backStack.pushOnce(Destination.SharedProjection(id)) })
                             FamilyScreen.Assistant -> AssistantScreen(assistant, circle, lease, dictation, dictationPermission, speech = speech,
+                                list = chatScroll,
                                 timezone = identity?.timezone ?: "UTC",
                                 photos = photos, images = images, photoNormalizer = photoNormalizer, photoAcquisition = photoAcquisition, fileExport = fileExport,
                                 onSpeechSettings = { backStack.pushOnce(Destination.Section(FamilyScreen.SpeechSettings)) },
@@ -970,7 +967,8 @@ private fun SignedInApp(
                     }
                     is Destination.TaskNew -> shellEntry(destination) {
                         TaskDetailScreen(tasks, taskAssistant, timers, lease, taskImages, photoNormalizer,
-                            photoAcquisition, fileExport, initialListId = destination.listId,
+                            photoAcquisition, fileExport, isCurrent = backStack.lastOrNull() == destination,
+                            initialListId = destination.listId,
                             initialState = destination.initialState, onOpenTask = replaceTask, onClose = goBack)
                     }
                     is Destination.SharedProjection -> shellEntry(destination) {
@@ -1044,7 +1042,8 @@ private fun SignedInApp(
                             PlaceDayScreen(places, lease, destination.id, goBack)
                         } else if (destination.screen == FamilyDetail.Task) {
                             TaskDetailScreen(tasks, taskAssistant, timers, lease, taskImages, photoNormalizer,
-                                photoAcquisition, fileExport, taskId = destination.id,
+                                photoAcquisition, fileExport, isCurrent = backStack.lastOrNull() == destination,
+                                taskId = destination.id,
                                 initialTab = destination.taskTab, onOpenTask = replaceTask, onClose = goBack)
                         } else if (destination.screen == FamilyDetail.SharedList) {
                             TasksScreen(tasks, lease, taskImages, openTask, createTask, initialListId = destination.id,
@@ -1093,7 +1092,13 @@ private fun SignedInApp(
             },
         )
     }
-    if (waking != null && showWake) PushistikAwakening(waking)
+    if (launch?.active == true) {
+        if (currentDestination == Destination.Section(FamilyScreen.Today) && !callState.busy && !dictating) {
+            PushistikAwakening(launch)
+        } else {
+            LaunchedEffect(launch) { launch.active = false }
+        }
+    }
     if (showProfile) identity?.let { viewer ->
         // Keep the sheet mounted while the target enters behind it.
         fun openFromProfile(destination: Destination) {

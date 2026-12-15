@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.animation.EnterExitState
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import assistant.mobile.core.GeneratedStrings
 import assistant.mobile.core.assistant.AssistantPendingStatus
 import assistant.mobile.core.assistant.AssistantState
@@ -54,22 +56,11 @@ internal fun AssistantTopBar(
     level: () -> Float,
     onSearch: () -> Unit,
 ) {
-    val onBack = LocalNativeChrome.current.onBack
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.background,
         ),
-        navigationIcon = {
-            onBack?.let { back ->
-                ActionIconButton(
-                    DesignR.drawable.lucide_arrow_left,
-                    stringResource(DesignR.string.common_back),
-                    back,
-                    testTag = "back",
-                )
-            }
-        },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 key(state.namespace, state.navigationVersion) { Pushistik(state, listening, level) }
@@ -155,38 +146,37 @@ private fun PushistikFrames(gesture: Gesture, modifier: Modifier, onResultFinish
     val side = sheet.height / Gesture.entries.size
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var frame by remember(gesture) { mutableIntStateOf(0) }
-    LaunchedEffect(lifecycle, gesture) {
+    val scene = LocalNavAnimatedContentScope.current.transition
+    val stationary = scene.currentState == EnterExitState.Visible && scene.targetState == EnterExitState.Visible
+    LaunchedEffect(lifecycle, gesture, stationary) {
+        if (!stationary) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                do {
-                    val animated = ValueAnimator.areAnimatorsEnabled()
-                    if (animated) {
-                        repeat(sheet.width / side) {
-                            frame = it
-                            delay(1000L / 12)
-                        }
-                        frame = 0
-                    } else {
-                        // Frame 14 is the characteristic pose in each strip.
-                        frame = if (gesture == Gesture.Idle) 0 else 14
-                        if (gesture != Gesture.Sad && gesture != Gesture.Happy) {
-                            kotlinx.coroutines.awaitCancellation()
-                        }
-                        delay(3_000)
+            do {
+                val animated = ValueAnimator.areAnimatorsEnabled()
+                if (animated) {
+                    repeat(sheet.width / side) {
+                        frame = it
+                        delay(1000L / 12)
                     }
-                    when (gesture) {
-                        Gesture.Idle -> delay(Random.nextLong(4_000, 9_001))
-                        Gesture.Thinking -> Unit
-                        Gesture.Listening -> break
-                        Gesture.Happy, Gesture.Sad -> {
-                            onResultFinished()
-                            break
-                        }
+                    frame = 0
+                } else {
+                    // Frame 14 is the characteristic pose in each strip.
+                    frame = if (gesture == Gesture.Idle) 0 else 14
+                    if (gesture != Gesture.Sad && gesture != Gesture.Happy) {
+                        kotlinx.coroutines.awaitCancellation()
                     }
-                } while (true)
-            } finally {
-                frame = 0
-            }
+                    delay(3_000)
+                }
+                when (gesture) {
+                    Gesture.Idle -> delay(Random.nextLong(4_000, 9_001))
+                    Gesture.Thinking -> Unit
+                    Gesture.Listening -> break
+                    Gesture.Happy, Gesture.Sad -> {
+                        onResultFinished()
+                        break
+                    }
+                }
+            } while (true)
         }
     }
     Canvas(modifier) {

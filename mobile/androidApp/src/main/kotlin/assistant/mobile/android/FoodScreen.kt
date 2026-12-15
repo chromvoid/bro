@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
@@ -100,6 +102,7 @@ internal fun FoodScreen(
     onOpenStats: () -> Unit,
     initialDate: String? = null,
     openAdd: Boolean = false,
+    scroll: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val observed by controller.state.collectAsStateWithLifecycle()
@@ -146,7 +149,7 @@ internal fun FoodScreen(
             onRefresh = { scope.launch { controller.refresh() } },
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("food_pull_refresh"),
         ) {
-            LazyColumn(Modifier.fillMaxSize().testTag("screen_Food"), contentPadding = PaddingValues(20.dp),
+            LazyColumn(Modifier.fillMaxSize().testTag("screen_Food"), state = scroll, contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item(key = "summary", contentType = "summary") {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

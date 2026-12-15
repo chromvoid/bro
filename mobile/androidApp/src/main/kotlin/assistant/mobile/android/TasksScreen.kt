@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
@@ -87,6 +88,7 @@ internal fun TasksScreen(
     onOpenTask: (String, String) -> Unit,
     onCreateTask: (String?, TaskState) -> Unit,
     initialListId: String? = null,
+    scroll: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
     onListAccess: ((String) -> Unit)? = null,
 ) {
@@ -105,7 +107,6 @@ internal fun TasksScreen(
         }
         listActivated = true
     }
-    val scroll = rememberLazyListState()
     var searchOpen by remember(lease.namespace) { mutableStateOf(false) }
     val fabExpanded by remember(scroll) { derivedStateOf { !scroll.canScrollForward || !scroll.lastScrolledForward } }
     val showSearch = searchOpen || state?.selection?.filters?.q?.isNotEmpty() == true

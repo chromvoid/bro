@@ -2,6 +2,8 @@ package assistant.mobile.android
 
 import android.os.Trace
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,8 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.navigation3.runtime.metadata
-import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.scene.Scene
 import kotlinx.coroutines.launch
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -65,26 +66,39 @@ import assistant.mobile.design.ui.Spacing
 import assistant.mobile.design.ui.NavigationMotion
 import assistant.mobile.design.R as DesignR
 
-internal fun Destination.hasTabBar() = this != Destination.Glasses && primarySection() != FamilyScreen.Assistant
+internal fun Destination.hasTabBar() = this != Destination.Glasses
 
-private fun sectionMotion(duration: Int) = metadata {
-    put(NavDisplay.TransitionKey) { fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)) }
-    put(NavDisplay.PopTransitionKey) { fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)) }
+internal enum class SceneMotion { Tab, Detail }
+
+private const val MotionKey = "bro.motion"
+private val motionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+internal fun Destination.sceneMotion(): SceneMotion = when {
+    isTopLevel() && (primarySection() != null || pluginInstallation() != null) -> SceneMotion.Tab
+    else -> SceneMotion.Detail
 }
 
-private val tabMotion = sectionMotion(NavigationMotion.TabMs)
-private val chatMotion = sectionMotion(NavigationMotion.ChatMs)
+internal fun Destination.motionMetadata() = mapOf(MotionKey to sceneMotion())
 
-internal fun Destination.motion(): Map<String, Any> = when {
-    this is Destination.Section && screen == FamilyScreen.Assistant -> chatMotion
-    isTopLevel() -> tabMotion
-    else -> emptyMap()
-}
+private fun Scene<*>.motion() = entries.single().metadata.getValue(MotionKey) as SceneMotion
 
-internal fun detailMotion(back: Boolean): ContentTransform {
+internal fun transitionMotion(from: SceneMotion, to: SceneMotion, back: Boolean): SceneMotion =
+    if (back) from else to
+
+internal fun sceneTransition(
+    from: Scene<*>, to: Scene<*>, back: Boolean, predictive: Boolean = false,
+): ContentTransform {
+    val motion = transitionMotion(from.motion(), to.motion(), back)
+    // Seek a continuous slide on system back, even between roots. A seekable fade
+    // would leave a blank screen when the user holds the gesture halfway.
+    if (motion == SceneMotion.Tab && !predictive) {
+        return fadeIn(tween(NavigationMotion.TabEnterMs, NavigationMotion.TabExitMs, motionEasing)) togetherWith
+            fadeOut(tween(NavigationMotion.TabExitMs, easing = motionEasing))
+    }
     val duration = if (back) NavigationMotion.BackMs else NavigationMotion.DetailMs
-    val enter = slideInHorizontally(tween(duration)) { if (back) -it / 12 else it / 4 } + fadeIn(tween(duration))
-    val exit = slideOutHorizontally(tween(duration)) { if (back) it / 4 else -it / 12 } + fadeOut(tween(duration))
+    val easing = if (predictive) LinearEasing else motionEasing
+    val enter = slideInHorizontally(tween(duration, easing = easing)) { if (back) -it / 5 else it }
+    val exit = slideOutHorizontally(tween(duration, easing = easing)) { if (back) it else -it / 5 }
     return enter togetherWith exit
 }
 
@@ -176,7 +190,9 @@ internal fun Destination.primarySection(): FamilyScreen? = when (this) {
 internal fun Destination.isTopLevel(): Boolean = when (this) {
     is Destination.Section -> primaryNavigation.any { it.screen == screen } || secondaryNavigation.any { it.screen == screen }
     is Destination.Plugin -> coin == null && screen in pluginTabScreens
-    is Destination.Detail -> screen == FamilyDetail.PluginScreen && (parentId ?: "home") in pluginTabScreens
+    is Destination.AssistantEntry -> true
+    is Destination.Detail -> screen == FamilyDetail.AssistantMessage ||
+        (screen == FamilyDetail.PluginScreen && (parentId ?: "home") in pluginTabScreens)
     else -> false
 }
 

@@ -63,8 +63,12 @@ internal fun TodayPushistik(launch: PushistikLaunch?, open: () -> Unit) {
     val label = stringResource(DesignR.string.nav_assistant)
     IconButton(onClick = open, modifier = Modifier.semantics { contentDescription = label }) {
         val size = Modifier.size(48.dp)
-        if (launch == null) IdlePushistik(size)
-        else Box(size.onGloballyPositioned { launch.destination = it.boundsInRoot() })
+        // The Today entry can outlive the splash. Observe the handoff in the toolbar itself.
+        if (launch?.active == true) {
+            Box(size.onGloballyPositioned { launch.destination = it.boundsInRoot() })
+        } else {
+            IdlePushistik(size)
+        }
     }
 }
 

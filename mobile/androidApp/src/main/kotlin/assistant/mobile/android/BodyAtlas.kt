@@ -344,7 +344,7 @@ private fun BodyPresentationActivation(controller: BodyPresentationController, l
     }
 }
 
-/** Network and integrity failures keep their honest states; only a GPU failure selects a poster. */
+/** Show the verified poster while entering and loading. Keep network and integrity failures visible. */
 @Composable
 private fun NativeBodyFigure(
     visual: BodyVisualState,
@@ -359,19 +359,20 @@ private fun NativeBodyFigure(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val variant = if (visual.template == BodyTemplate.Female) "female" else if (character == BodyCharacter.Spartan) "male_spartan" else "male"
+    var preview by remember(assets, variant) { mutableStateOf<BodyAssetFiles?>(null) }
     var files by remember(assets, variant) { mutableStateOf<BodyAssetFiles?>(null) }
     var progress by remember(assets, variant) { mutableStateOf<BodyAssetProgress?>(null) }
     var error by remember(assets, variant) { mutableStateOf<BodyAssetError?>(null) }
     var retry by remember(assets, variant) { mutableStateOf(0) }
     var reduced by remember { mutableStateOf(!ValueAnimator.areAnimatorsEnabled()) }
-    var started by remember(lifecycle) { mutableStateOf(lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    var resumed by remember(lifecycle) { mutableStateOf(lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var visible by remember { mutableStateOf(true) }
     var rendererFailed by remember(variant, files) { mutableStateOf(false) }
     var figureReady by remember(variant, files) { mutableStateOf(false) }
     val clock = remember(variant, files) { BodyAnimationClock() }
     val frame = BodyRendererFrame(visual = visual, layer = state.layer, view = state.view, yaw = state.yaw ?: state.view.yaw,
         pitch = state.pitch, distance = state.distance,
-        animate = started && visible, comparison = comparing, reducedMotion = reduced)
+        animate = resumed && visible, comparison = comparing, reducedMotion = reduced)
     val currentFrame by rememberUpdatedState(frame)
     val currentYaw by rememberUpdatedState(onYaw)
     val status = BodyFigureStatus(error == null && (files == null || (!figureReady && !rendererFailed)),
@@ -379,9 +380,11 @@ private fun NativeBodyFigure(
     LaunchedEffect(status) { onStatus(status) }
     LaunchedEffect(assets, variant, retry) {
         error = null
-        val names = setOf("$variant.glb", "$variant-lookaround.glb", "$variant.webp")
-        try { files = if (retry == 0) assets.load(names) { progress = it } else assets.refresh(names) { progress = it } }
-        catch (cancelled: CancellationException) { throw cancelled }
+        try {
+            val poster = setOf("$variant.webp")
+            preview = if (retry == 0) assets.load(poster) else assets.refresh(poster)
+            files = assets.load(setOf("$variant.glb", "$variant-lookaround.glb")) { progress = it }
+        } catch (cancelled: CancellationException) { throw cancelled }
         catch (failed: BodyAssetFailure) { error = failed.error }
         catch (_: Exception) { error = BodyAssetError.Storage }
     }
@@ -394,8 +397,8 @@ private fun NativeBodyFigure(
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, _ ->
-            started = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            if (!started) clock.reset()
+            resumed = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!resumed) clock.reset()
         }
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer); clock.reset() }
@@ -405,7 +408,13 @@ private fun NativeBodyFigure(
         visible = bounds.bottom > 0f && bounds.top < context.resources.displayMetrics.heightPixels && bounds.width > 0f
     }) {
         val assetFiles = files
-        if (assetFiles != null && !rendererFailed) key(variant, assetFiles) {
+        // A preview of the previous entry is only STARTED. Do not upload the model
+        // for a cancelled back gesture, or discard a live renderer on a brief pause.
+        var mounted by remember(variant, assetFiles) { mutableStateOf(false) }
+        LaunchedEffect(assetFiles, resumed) {
+            if (assetFiles != null && resumed) mounted = true
+        }
+        if (mounted && assetFiles != null && !rendererFailed) key(variant, assetFiles) {
             val renderer = remember(context, variant, assetFiles) {
                 BodyFilamentView(context).apply {
                     onReady = { figureReady = true }
@@ -422,8 +431,8 @@ private fun NativeBodyFigure(
             }
             DisposableEffect(renderer, lifecycle) {
                 val observer = LifecycleEventObserver { _, event -> when (event) {
-                    Lifecycle.Event.ON_STOP -> { renderer.setActive(false); clock.reset() }
-                    Lifecycle.Event.ON_START -> renderer.setActive(visible)
+                    Lifecycle.Event.ON_PAUSE -> { renderer.setActive(false); clock.reset() }
+                    Lifecycle.Event.ON_RESUME -> renderer.setActive(visible)
                     else -> Unit
                 } }
                 lifecycle.lifecycle.addObserver(observer)
@@ -433,19 +442,24 @@ private fun NativeBodyFigure(
                     clock.reset()
                 }
             }
-            LaunchedEffect(renderer) { renderer.loadFiles(assetFiles.require("$variant.glb"), assetFiles.require("$variant-lookaround.glb")) }
-            LaunchedEffect(renderer, started, visible, reduced, comparing) {
-                if (!started || !visible || reduced || comparing) clock.reset()
-                renderer.setActive(started && visible)
+            LaunchedEffect(renderer, resumed) {
+                if (resumed && !figureReady) {
+                    renderer.loadFiles(assetFiles.require("$variant.glb"), assetFiles.require("$variant-lookaround.glb"))
+                }
+            }
+            LaunchedEffect(renderer, resumed, visible, reduced, comparing) {
+                if (!resumed || !visible || reduced || comparing) clock.reset()
+                renderer.setActive(resumed && visible)
             }
             AndroidView(factory = { renderer }, modifier = Modifier.fillMaxWidth().height(380.dp).testTag("body_figure_gpu"), update = {
                 it.setFrame(currentFrame)
             })
         }
-        if (rendererFailed && assetFiles != null) {
-            val poster by produceState<ImageBitmap?>(null, assetFiles, variant) {
+        val posterFiles = preview
+        if ((!figureReady || rendererFailed) && posterFiles != null) key(variant, posterFiles) {
+            val poster by produceState<ImageBitmap?>(null) {
                 value = withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeFile(assetFiles.require("$variant.webp").absolutePath)?.asImageBitmap()
+                    BitmapFactory.decodeFile(posterFiles.require("$variant.webp").absolutePath)?.asImageBitmap()
                 }
             }
             poster?.let { image ->

@@ -1,5 +1,8 @@
 package assistant.mobile.android
 
+import assistant.mobile.core.AccountNamespace
+import assistant.mobile.core.tasks.TaskEditDraft
+import assistant.mobile.core.tasks.TasksState
 import assistant.mobile.core.tasks.Task
 import assistant.mobile.core.tasks.TaskFilters
 import assistant.mobile.core.tasks.TaskList
@@ -18,6 +21,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TasksPresentationTest {
+    @Test
+    fun departingEditorKeepsItsDraftOnlyWithinTheReadableAccount() {
+        val empty = TasksState(AccountNamespace("server", "https://example.org", "user"), canRead = true, canWrite = true)
+        val editor = empty.copy(draft = TaskEditDraft(taskId = "sample"))
+        assertEquals(editor, departingTaskState(empty, editor))
+        assertNull(departingTaskState(null, editor))
+        val other = empty.copy(namespace = empty.namespace.copy(userId = "other"))
+        assertEquals(other, departingTaskState(other, editor))
+        val revoked = empty.copy(canRead = false)
+        assertEquals(revoked, departingTaskState(revoked, editor))
+    }
+
     private val personal = list("personal", mapOf("todo" to 1)).copy(personalUserId = "owner")
     private val shared = list("shared", mapOf("in_progress" to 1))
     private val archived = list("archived", mapOf("waiting" to 1)).copy(projectState = "archived")

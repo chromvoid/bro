@@ -37,6 +37,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +76,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
 
+internal fun departingTaskState(live: TasksState?, rendered: TasksState?): TasksState? =
+    if (live?.canRead == true && rendered?.namespace == live.namespace) rendered else live
+
 /** Only form fields live in the journal draft; server task data remains the revision authority. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +91,7 @@ internal fun TaskDetailScreen(
     normalizer: PhotoNormalizer,
     acquisition: ImageAcquisition?,
     export: FileExportBridge,
+    isCurrent: Boolean,
     taskId: String? = null,
     initialListId: String? = null,
     initialState: TaskState = TaskState.Todo,
@@ -94,9 +100,18 @@ internal fun TaskDetailScreen(
     onClose: () -> Unit,
 ) {
     val observed by controller.state.collectAsStateWithLifecycle()
-    val state = observed?.takeIf { it.namespace == lease.namespace }
+    val live = observed?.takeIf { it.namespace == lease.namespace }
+    // closeTask saves the draft and clears shared state at commit. Keep the last
+    // rendered editor only in this entry, until Navigation disposes the outgoing scene.
+    var rendered by remember(lease, taskId) { mutableStateOf<TasksState?>(null) }
+    val state = if (isCurrent) live else departingTaskState(live, rendered)
+    SideEffect {
+        if (live?.canRead != true) rendered = null
+        else if (isCurrent && (live.task.data != null || live.draft != null)) rendered = live
+    }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(controller, lease, taskId, initialListId, initialState) {
+    LaunchedEffect(controller, lease, taskId, initialListId, initialState, isCurrent) {
+        if (!isCurrent) return@LaunchedEffect
         controller.activate()
         if (taskId != null) controller.openTask(taskId)
         else if (controller.state.value?.draft?.let { it.taskId == null } != true) {
@@ -119,7 +134,7 @@ internal fun TaskDetailScreen(
     var waitingReason by remember(taskKey) { mutableStateOf(task?.waitingReason.orEmpty()) }
     val tabs = if (task == null) listOf("details") else if (trashed) listOf("details", "history")
         else listOf("details", "assistant", "discussion", "history")
-    var selectedTab by remember(taskId, initialListId, initialTab) { mutableStateOf(initialTab) }
+    var selectedTab by rememberSaveable(taskId, initialListId, initialTab) { mutableStateOf(initialTab) }
     val tab = selectedTab.takeIf { it in tabs } ?: "details"
     var menu by remember(taskKey) { mutableStateOf(false) }
     var transfer by remember(taskKey) { mutableStateOf(false) }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.derivedStateOf
@@ -75,7 +76,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.onFocusChanged
@@ -162,6 +162,7 @@ internal fun AssistantScreen(
     photoAcquisition: ImageAcquisition?,
     fileExport: FileExportBridge,
     onSpeechSettings: () -> Unit,
+    list: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
     timezone: String = "UTC",
     initialMessageId: String? = null,
@@ -224,7 +225,6 @@ internal fun AssistantScreen(
             controller.deactivate(visibilityOwner)
         }
     }
-    val list = rememberLazyListState()
     var anchoredNavigation by remember(lease.namespace) { mutableStateOf<Long?>(null) }
     var revealedNavigation by remember(lease.namespace) { mutableStateOf<Long?>(null) }
     val messages = state.messages
@@ -629,7 +629,7 @@ private fun AssistantComposer(
         imeWasVisible = imeVisible
     }
     val recording = dictationState.active || heldDictation
-    Column(Modifier.fillMaxWidth().background(colors.surface).navigationBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(colors.surface)) {
         HorizontalDivider(thickness = 1.dp, color = colors.outlineVariant)
         state.draftError?.let { ErrorMessage(it, "draft_error") }
         if (!state.draftReady && state.draftError != null) TextButton(onClick = onRetryDraft,

@@ -2,7 +2,7 @@ package assistant.mobile.android
 
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -82,11 +82,12 @@ class NativeAssistantChatSmokeTest {
 
     private fun assertChatChrome() {
         compose.onNodeWithTag("screen_Assistant").assertIsDisplayed()
-        compose.onNodeWithTag("native_tab_bar").assertDoesNotExist()
+        compose.onNodeWithTag("native_tab_bar").assertIsDisplayed()
+        compose.onNodeWithTag("tab_Assistant").assertIsDisplayed().assertIsSelected()
         listOf("open_devices_sheet", "notifications_bell", "profile_menu").forEach {
             compose.onNodeWithTag(it).assertDoesNotExist()
         }
-        compose.onNodeWithTag("back").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithTag("back").assertDoesNotExist()
         compose.onNodeWithTag("assistant_search_open").assertIsDisplayed()
     }
 
