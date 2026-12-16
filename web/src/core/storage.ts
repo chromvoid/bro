@@ -76,6 +76,18 @@ export class AccountStore {
     return this.database().getAll('submissions')
   }
 
+  /** A single committed view. Structured clone preserves WebKit's binary photo data. */
+  async mobileSnapshot() {
+    const tx = this.database().transaction(['drafts', 'submissions', 'meta'], 'readonly')
+    const [drafts, submissions, composer] = await Promise.all([
+      tx.objectStore('drafts').getAll(),
+      tx.objectStore('submissions').getAll(),
+      tx.objectStore('meta').get('assistant.composer'),
+      tx.done,
+    ])
+    return { drafts, submissions, composer }
+  }
+
   async draft(target: string): Promise<Draft | undefined> {
     return this.database().get('drafts', target)
   }

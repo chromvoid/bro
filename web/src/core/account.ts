@@ -4,7 +4,13 @@ import { AccountEvents } from './accountEvents'
 import { ChangeClaims } from './changes'
 import { SubmissionReconciler } from './reconciliation'
 import type { Api } from './http'
-import { SubmissionJournal, keyLock, type JournalChange } from './journal'
+import {
+  SubmissionJournal,
+  isKnownUnadmitted,
+  keyLock,
+  type JournalChange,
+  type Submission,
+} from './journal'
 import { AccountStore, persistStorage } from './storage'
 import { Invalidator, affectedDomains } from './topics'
 
@@ -28,6 +34,49 @@ export interface AccountHooks {
 }
 
 const CURSOR = 'events.cursor'
+
+function unresolved(entry: Submission) {
+  return entry.state !== 'resolved' && !isKnownUnadmitted(entry)
+}
+
+/**
+ * Local preflight after editors have flushed. No transport, acknowledgement or deletion.
+ * The receiver must independently verify the origin and account after native sign-in.
+ */
+export async function prepareMobileTransfer(
+  current: () => Pick<AccountServices, 'store' | 'journal'> | null,
+  expectedUser: string,
+  expectedOrigin: string,
+) {
+  const account = current()
+  if (!account || account.store.userId !== expectedUser || location.origin !== expectedOrigin)
+    throw new Error('Mobile transfer owner mismatch')
+  const assertCurrent = () => {
+    if (current() !== account || location.origin !== expectedOrigin)
+      throw new DOMException('Session changed', 'AbortError')
+  }
+  for (const entry of await account.journal.pending()) {
+    assertCurrent()
+    if (unresolved(entry) && entry.lookup && entry.state !== 'accepted')
+      await account.journal.check(entry.key)
+  }
+  assertCurrent()
+  // Include entries written during the lookups. Even a missing receipt cannot
+  // prove that a write failed; leave the original journal in place.
+  const snapshot = await account.store.mobileSnapshot()
+  assertCurrent()
+  const pending = snapshot.submissions
+    .filter((entry) => entry.state !== 'resolved')
+    .map((entry) => entry.key)
+  if (pending.length) return { status: 'pending', pending } as const
+  return {
+    status: 'ready',
+    origin: expectedOrigin,
+    userId: expectedUser,
+    drafts: snapshot.drafts,
+    composer: snapshot.composer,
+  } as const
+}
 
 export async function openAccount(
   userId: string,

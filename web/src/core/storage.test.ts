@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Submission } from './journal'
+import { prepareMobileTransfer } from './account'
+import { Api } from './http'
+import { LocalKeyLock, SubmissionJournal, type Submission } from './journal'
 import { AccountStore, purgeAccount, StorageUnavailableError } from './storage'
 
 const entry: Submission = {
@@ -39,6 +41,7 @@ describe('AccountStore unavailable mode', () => {
     ['saveSubmission', (store) => store.saveSubmission(entry)],
     ['deleteSubmission', (store) => store.deleteSubmission(entry.key)],
     ['submissions', (store) => store.submissions()],
+    ['mobileSnapshot', (store) => store.mobileSnapshot()],
     ['draft', (store) => store.draft(draft.target)],
     ['saveDraft', (store) => store.saveDraft(draft)],
     ['deleteDraft', (store) => store.deleteDraft(draft.target)],
@@ -61,6 +64,55 @@ describe('AccountStore unavailable mode', () => {
       throw new DOMException('Storage denied', 'SecurityError')
     })
     await expect(AccountStore.open('denied-user')).rejects.toMatchObject({ name: 'SecurityError' })
+  })
+
+  it('keeps pending writes local and checks ownership', async () => {
+    const user = 'transfer-user'
+    const store = await AccountStore.open(user)
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({}, { status: 404 }))
+    const journal = new SubmissionJournal(store, new Api(fetcher), new LocalKeyLock())
+    const account = { store, journal }
+    const current = () => account
+    const origin = location.origin
+    try {
+      const photo = { type: 'image/png', bytes: new Uint8Array([1, 2, 3]).buffer }
+      const composer = { text: 'message', attempts: [{ photo }] }
+      await store.setValue('assistant.composer', composer)
+      await store.setValue('events.cursor', 42)
+      await store.saveDraft(draft)
+      await store.saveSubmission(entry)
+      await expect(prepareMobileTransfer(current, 'another', origin)).rejects.toThrow()
+      await expect(prepareMobileTransfer(current, user, 'https://other.invalid')).rejects.toThrow()
+      expect(fetcher).not.toHaveBeenCalled()
+      expect(await prepareMobileTransfer(current, user, origin)).toEqual({
+        status: 'pending',
+        pending: [entry.key],
+      })
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect(fetcher.mock.calls[0]?.[1]?.method).toBe('GET')
+      expect((await store.submission(entry.key))?.body).toBe(entry.body)
+      await store.saveSubmission({ ...entry, state: 'resolved' })
+      expect(await prepareMobileTransfer(current, user, origin)).toEqual({
+        status: 'ready',
+        origin,
+        userId: user,
+        drafts: [draft],
+        composer,
+      })
+      expect(await store.draft(draft.target)).toEqual(draft)
+      let active = true
+      vi.spyOn(store, 'mobileSnapshot').mockImplementationOnce(async () => {
+        active = false
+        return { drafts: [draft], submissions: [], composer }
+      })
+      const owner = () => (active ? account : null)
+      await expect(prepareMobileTransfer(owner, user, origin)).rejects.toMatchObject({
+        name: 'AbortError',
+      })
+    } finally {
+      store.close()
+      await purgeAccount(user)
+    }
   })
 
   it('preserves the real journal, draft and cursor across an unavailable interval', async () => {
