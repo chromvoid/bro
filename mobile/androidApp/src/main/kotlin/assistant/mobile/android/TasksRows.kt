@@ -67,22 +67,27 @@ internal fun TaskRow(
     onMove: (() -> Unit)? = null,
     onMoveUp: (() -> Unit)? = null,
     onDiscussion: (() -> Unit)? = null,
+    onDeadline: (() -> Unit)? = null,
     today: String? = null,
     board: Boolean = false,
+    canNavigate: Boolean = true,
     images: PrivateConversationImages? = null,
 ) {
     val resources = LocalContext.current.resources
     val referenceDay = today ?: (if (board) state.board.data?.today else state.page.data?.today)
         ?: state.children.data?.today ?: LocalDate.now().toString()
-    val parts = taskMeta(task, referenceDay, state.selection, state.lists.data.orEmpty()) { id, argument ->
+    val done = task.state == TaskState.Done
+    val dateAction = onDeadline?.takeIf { state.canWrite && !done && task.deletedAt == null }
+    val text: (Int, String?) -> String = { id, argument ->
         if (argument == null) resources.getString(id) else resources.getString(id, argument)
     }
-    val done = task.state == TaskState.Done
+    val parts = taskMeta(task, referenceDay, state.selection, state.lists.data.orEmpty(), text,
+        showDeadline = dateAction == null)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = onOpen)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(enabled = canNavigate, role = Role.Button, onClick = onOpen)
             .testTag("tasks_item_${task.id}")
-            .padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
+            .padding(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
@@ -96,7 +101,7 @@ internal fun TaskRow(
         Column(Modifier.weight(1f).padding(horizontal = Spacing.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 task.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
@@ -107,25 +112,42 @@ internal fun TaskRow(
                 Text(member.name, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } }
-            if (board) {
+            if (board || dateAction != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     if (parts.isNotEmpty()) TaskRowMeta(task.id, parts)
                     task.discussion?.takeIf { it.total > 0 }?.let { discussion ->
-                        TaskRowDiscussion(task.id, discussion, onDiscussion ?: onOpen)
+                        TaskRowDiscussion(task.id, discussion, canNavigate, onDiscussion ?: onOpen)
                     }
                     if (images != null) task.titleImages.firstOrNull()?.let { photo ->
                         TaskPrivatePhoto(task.id, photo.id, images, onOpen,
-                            Modifier.size(40.dp).clip(MaterialTheme.shapes.small))
+                            Modifier.size(40.dp).clip(MaterialTheme.shapes.small), enabled = canNavigate)
                     }
                 }
             } else if (parts.isNotEmpty()) TaskRowMeta(task.id, parts)
         }
-        if (!board && images != null) task.titleImages.firstOrNull()?.let { photo ->
-            TaskPrivatePhoto(task.id, photo.id, images, onOpen,
-                Modifier.size(40.dp).clip(MaterialTheme.shapes.small))
+        if (dateAction != null) {
+            val due = task.dueOn
+            val caption = due?.let { taskMetaDayLabel(it, referenceDay, text) }
+            val overdue = due != null && (task.overdue || due < referenceDay)
+            val label = if (caption == null) stringResource(DesignR.string.tasks_due_on)
+                else stringResource(if (overdue) DesignR.string.tasks_overdue else DesignR.string.tasks_due, caption)
+            Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp, maxWidth = 92.dp)
+                .clickable(enabled = !state.busy && state.pending.isEmpty(), role = Role.Button, onClick = dateAction)
+                .testTag("task_deadline_${task.id}").semantics { contentDescription = label },
+                contentAlignment = Alignment.Center) {
+                if (caption == null) Icon(painterResource(DesignR.drawable.lucide_calendar_days), null,
+                    modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Text(caption, style = MaterialTheme.typography.labelMedium,
+                    color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = Spacing.xs))
+            }
         }
-        if (!board) task.discussion?.takeIf { it.total > 0 }?.let { discussion ->
-            TaskRowDiscussion(task.id, discussion, onDiscussion ?: onOpen)
+        if (!board && dateAction == null && images != null) task.titleImages.firstOrNull()?.let { photo ->
+            TaskPrivatePhoto(task.id, photo.id, images, onOpen,
+                Modifier.size(40.dp).clip(MaterialTheme.shapes.small), enabled = canNavigate)
+        }
+        if (!board && dateAction == null) task.discussion?.takeIf { it.total > 0 }?.let { discussion ->
+            TaskRowDiscussion(task.id, discussion, canNavigate, onDiscussion ?: onOpen)
         }
         if (state.canWrite) {
             if (!board) onMoveUp?.let { move -> ActionIconButton(
@@ -170,19 +192,19 @@ private fun TaskRowMeta(taskId: String, parts: List<TaskMetaPart>) {
             }
         }
     }
-    Text(text, inlineContent = inline, style = MaterialTheme.typography.bodyMedium, color = neutral,
+    Text(text, inlineContent = inline, style = MaterialTheme.typography.bodySmall, color = neutral,
         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("task_meta_$taskId"))
 }
 
 @Composable
-private fun TaskRowDiscussion(taskId: String, discussion: TaskDiscussionCount, onClick: () -> Unit) {
+private fun TaskRowDiscussion(taskId: String, discussion: TaskDiscussionCount, enabled: Boolean, onClick: () -> Unit) {
     val unread = discussion.unread > 0
     val description = stringResource(
         if (unread) DesignR.string.tasks_discussion_badge_unread else DesignR.string.tasks_discussion_badge_messages,
         discussion.total.toString(), discussion.unread.toString(),
     )
     Surface(
-        onClick = onClick,
+        onClick = onClick, enabled = enabled,
         shape = RoundedCornerShape(percent = 50),
         color = if (unread) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (unread) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,

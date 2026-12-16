@@ -1,6 +1,7 @@
 package assistant.mobile.core.today
 
 import assistant.mobile.core.NativeJson
+import assistant.mobile.core.tasks.decodeTaskPage
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -31,17 +32,14 @@ class TodayReducersTest {
     }
 
     @Test
-    fun dashboardHighlightsOverdueTasksAndTheFirstTimerToFinish() {
-        val first = TodayTask("1", "First", null, false)
-        val overdue = TodayTask("2", "Overdue", "2026-10-14", true)
-        val tasks = TodayTasks("2026-10-15", "UTC", listOf(first, overdue))
-        val later = overdue.copy(id = "3")
-        val many = tasks.copy(items = tasks.items + first.copy(id = "4") + later)
-        assertEquals(listOf(overdue, later, first), many.preview)
-        assertEquals(listOf(first), tasks.copy(items = listOf(first)).preview)
-        val timers = TodayTimers(listOf(TodayTimer("1", null, 11.0), TodayTimer("2", null, 10.9)), 10)
-        assertEquals("2", timers.nearest?.id)
-        assertEquals("0:00", timers.nearest?.clock(timers.readAtMillis, 11_000))
+    fun dashboardKeepsNewestFirstEvenWhenOlderTasksAreOverdue() {
+        val tasks = decodeTaskPage(todayFixture("full", "tasks"))
+        val overdue = tasks.items.single()
+        val first = overdue.copy(id = "1", dueOn = null, overdue = false)
+        val many = tasks.copy(items = listOf(first, overdue, first.copy(id = "4"), overdue.copy(id = "3")))
+        assertEquals(listOf(first, overdue, first.copy(id = "4")), many.todayPreview)
+        assertEquals(listOf(overdue), tasks.todayPreview)
+        assertEquals(7, tasks.total)
     }
 
     @Test
@@ -61,12 +59,16 @@ class TodayReducersTest {
     }
 
     @Test
-    fun signedWeightDeltaMatchesTheWebRoundingAndTypography() {
-        assertEquals("−0,8", formatTodayWeightChange("-0.85"))
-        assertEquals("0", formatTodayWeightChange("-0.05"))
-        assertEquals("+0,1", formatTodayWeightChange("0.05"))
-        assertEquals("+1,3", formatTodayWeightChange("1.25"))
-        assertEquals("−1,2", formatTodayWeightChange("-1.25"))
+    fun activeCaloriesComeOnlyFromTheResolvedDailyMetric() {
+        fun read(metric: String) = decodeTodayPersonal(
+            """{"date":"2026-10-16","metrics":{"active_energy":$metric,"steps":{"status":"available","value":"3200"}}}"""
+                .encodeToByteArray()).activeEnergy
+        val partial = read("""{"status":"available","unit":"kcal","value":"324.5","complete":false}""")
+        assertEquals("324.5", partial.value)
+        assertEquals(true, partial.partial)
+        assertEquals("0", read("""{"status":"available","value":0}""").value)
+        assertEquals(null, read("""{"status":"conflict","value":"999"}""").value)
+        assertEquals(null, read("null").value)
     }
 }
 

@@ -826,27 +826,11 @@ private fun SignedInApp(
                         }
                         when (destination.screen) {
                             FamilyScreen.Today -> {
-                                TodayAttentionLifecycle(attention)
-                                val attentionState by attention.state.collectAsStateWithLifecycle()
-                                TodayScreen(today, lease, attentionState, navigate,
-                                    onRecover = { key ->
-                                        when (attentionState.entries.firstOrNull { it.key == key }?.requiredScope) {
-                                            "nutrition.read" -> backStack.pushOnce(Destination.FoodDay())
-                                            "tasks.read" -> backStack.pushOnce(Destination.Section(FamilyScreen.Tasks))
-                                            "timers.read" -> backStack.pushOnce(Destination.Section(FamilyScreen.Timers))
-                                            "personal.read" -> backStack.pushOnce(Destination.PersonalEntry(recoveryKey = key))
-                                            "activity.read" -> backStack.pushOnce(Destination.ActivityEntry(recoveryKey = key))
-                                            else -> openTopLevel(Destination.AssistantEntry(recoveryKey = key))
-                                        }
-                                    },
+                                TodayScreen(today, lease, navigate,
                                     onOpenFood = { date -> backStack.pushOnce(Destination.FoodDay(date)) },
                                     onOpenTask = { id -> backStack.pushOnce(Destination.Detail(FamilyDetail.Task, id)) },
-                                    onOpenWeight = { openSourceHistory("weight", 30) },
-                                    onAddFood = { date -> backStack.pushOnce(Destination.FoodDay(date, openAdd = true)) },
-                                    onAddTask = { createTask(null, TaskState.Todo) },
+                                    onOpenHistory = openSourceHistory,
                                     onAddWeight = { backStack.pushOnce(Destination.PersonalEntry(openWeight = true)) },
-                                    onAddTimer = { backStack.pushOnce(Destination.TimerNew) },
-                                    onRefreshAttention = attention::refresh,
                                     recordingsCard = {
                                         if (ambient != null && ambientState != null) {
                                             TodayRecordingsCard(ambientState, onClearQueue = { ambient.clear() },
@@ -860,7 +844,17 @@ private fun SignedInApp(
                                 { currentOpenManagement.value() }, appVersion, updates, onInstallPermission,
                                 serverName, serverOrigin, onChangeServer,
                             )
-                            FamilyScreen.Notifications -> NotificationsScreen(notifications, lease,
+                            FamilyScreen.Notifications -> NotificationsScreen(notifications, lease, attention,
+                                onRecover = { entry ->
+                                    when (entry.requiredScope) {
+                                        "nutrition.read" -> backStack.pushOnce(Destination.FoodDay())
+                                        "tasks.read" -> backStack.pushOnce(Destination.Section(FamilyScreen.Tasks))
+                                        "timers.read" -> backStack.pushOnce(Destination.Section(FamilyScreen.Timers))
+                                        "personal.read" -> backStack.pushOnce(Destination.PersonalEntry(recoveryKey = entry.key))
+                                        "activity.read" -> backStack.pushOnce(Destination.ActivityEntry(recoveryKey = entry.key))
+                                        else -> openTopLevel(Destination.AssistantEntry(recoveryKey = entry.key))
+                                    }
+                                },
                                 onOpen = { notification -> notificationDestination(notification.link)?.let { target ->
                                     val route = target.nativeDestination()
                                     if (route.primarySection() == FamilyScreen.Assistant) openTopLevel(route)
@@ -1159,23 +1153,6 @@ private fun RingCollectorsLifecycle(controller: RingCollectorsController?) {
 
 @Composable
 private fun DevicesLifecycle(controller: DevicesController) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(controller, lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> controller.activate()
-                Lifecycle.Event.ON_STOP -> controller.deactivate()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate()
-        onDispose { lifecycle.removeObserver(observer); controller.deactivate() }
-    }
-}
-
-@Composable
-private fun TodayAttentionLifecycle(controller: TodayAttentionController) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(controller, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->

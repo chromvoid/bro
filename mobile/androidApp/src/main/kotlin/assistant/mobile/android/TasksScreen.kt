@@ -1,6 +1,7 @@
 package assistant.mobile.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
@@ -52,6 +54,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -98,6 +101,7 @@ internal fun TasksScreen(
     var filtersOpen by remember(lease.namespace) { mutableStateOf(false) }
     var projectOpen by remember(lease.namespace) { mutableStateOf(false) }
     var editingProject by remember(lease.namespace) { mutableStateOf<TaskList?>(null) }
+    var scheduling by remember(lease.namespace) { mutableStateOf<Task?>(null) }
     var moving by remember(lease.namespace) { mutableStateOf<Task?>(null) }
     var listActivated by rememberSaveable(lease.namespace, initialListId) { mutableStateOf(false) }
     LaunchedEffect(initialListId) {
@@ -163,8 +167,7 @@ internal fun TasksScreen(
                 if (manual && page != null) previousSiblingIds(page.items) else emptyMap()
             }
             LazyColumn(Modifier.fillMaxSize().testTag("screen_Tasks"), state = scroll,
-                contentPadding = PaddingValues(top = Spacing.l, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                contentPadding = PaddingValues(top = Spacing.l, bottom = 96.dp)) {
                 item(key = "workspace", contentType = "workspace") {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         if (state == null) Column(Modifier.padding(horizontal = Spacing.l)) {
@@ -183,7 +186,7 @@ internal fun TasksScreen(
                             TaskPlaces(current, onSelect = { scope.launch { controller.select(it) } },
                                 onNewProject = { editingProject = null; projectOpen = true },
                                 onEditProject = { editingProject = it; projectOpen = true }, onListAccess = onListAccess)
-                            if (isProject && project != null) {
+                            if (isProject) {
                                 Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                                     val progressDescription = stringResource(DesignR.string.tasks_project_progress,
                                         project.done.toString(), project.total.toString())
@@ -266,13 +269,32 @@ internal fun TasksScreen(
                     !(state.selection.layout == TaskLayout.Board && state.lists.data.orEmpty().any {
                         it.id == state.selection.listId && it.isProject
                     })) {
-                    items(page.items, key = { "task:${it.id}" }, contentType = { "task" }) { task ->
-                        AppCardSurface(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
+                    itemsIndexed(page.items, key = { _, task -> "task:${task.id}" }, contentType = { _, _ -> "task" }) { index, task ->
+                        val group = taskGroup(state.selection, task, page.today)
+                        fun sameGroup(other: Int) = page.items.getOrNull(other)?.let {
+                            taskGroup(state.selection, it, page.today) == group
+                        } == true
+                        val first = !sameGroup(index - 1)
+                        val last = !sameGroup(index + 1)
+                        if (group != null && first) {
+                            Text(stringResource(group), style = MaterialTheme.typography.labelLarge,
+                                color = if (group == DesignR.string.tasks_filters_overdue) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s).semantics { heading() })
+                        }
+                        val top = if (first) 12.dp else 0.dp
+                        val bottom = if (last) 12.dp else 0.dp
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)
+                            .clip(RoundedCornerShape(top, top, bottom, bottom))
+                            .background(MaterialTheme.colorScheme.surface)) {
+                            if (!first) HorizontalDivider(Modifier.padding(start = 56.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant)
                             TaskRow(task, state.copy(canWrite = controller.canWrite(task)),
                                 onOpen = { openTask(task) },
                                 onToggle = { scope.launch { controller.transition(task, if (task.state == TaskState.Done) "task.reopen" else "task.complete") } },
                                 onDiscussion = { openTask(task, discussion = true) }, today = page.today, images = images,
-                                onMoveUp = previous[task.id]?.let { id -> { scope.launch { controller.reorderTask(task, id) }; Unit } })
+                                onDeadline = { scheduling = task },
+                                onMoveUp = previous[task.id]?.let { id -> { scope.launch { controller.reorderTask(task, id) } } })
                         }
                     }
                     if (page.nextCursor != null) item(key = "more", contentType = "pagination") {
@@ -303,6 +325,11 @@ internal fun TasksScreen(
         }
     }
     state?.let { current ->
+        scheduling?.takeIf { current.canRead && controller.canWrite(it) }?.let { task ->
+            TaskDateDialog(task.dueOn.orEmpty(), { scheduling = null }) { day ->
+                scope.launch { controller.changeDeadline(task, day) }
+            }
+        }
         if (filtersOpen) TaskFiltersSheet(current, { filtersOpen = false }) { next -> scope.launch { controller.select(next) } }
         if (projectOpen) TaskProjectSheet(current, editingProject, controller) { projectOpen = false }
         moving?.let { task -> TaskMoveSheet(current, task, controller, onDismiss = { moving = null },

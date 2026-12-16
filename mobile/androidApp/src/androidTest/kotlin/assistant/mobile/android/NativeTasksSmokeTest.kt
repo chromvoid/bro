@@ -6,7 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -76,13 +76,14 @@ class NativeTasksSmokeTest {
         awaitTag("today_task_${NativeTasksFixture.TASK_ID}")
         compose.captureScreen("play-today")
         compose.onNodeWithTag("today_task_${NativeTasksFixture.TASK_ID}")
-            .performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            .performScrollTo().assertTouchHeightIsEqualTo(48.dp).performClick()
         awaitTag("tasks_detail_${NativeTasksFixture.TASK_ID}")
         compose.onNodeWithTag("tasks_detail_${NativeTasksFixture.TASK_ID}").assertIsDisplayed()
         compose.onNodeWithTag("task_title").performScrollTo().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Прогуляться после обеда")))
         assertTrue(server.requests.any { it.method == "GET" && it.path.substringBefore('?') == "/v1/tasks/items" &&
-            Uri.parse(it.path).getQueryParameter("view") == "today" && Uri.parse(it.path).getQueryParameter("limit") == "5" })
+            Uri.parse(it.path).getQueryParameter("view") == "open" &&
+            Uri.parse(it.path).getQueryParameter("sort") == "created" && Uri.parse(it.path).getQueryParameter("limit") == "3" })
         assertEquals(0, server.tasks.writeCount())
         assertFixtureHealthy()
     }

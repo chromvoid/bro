@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -21,7 +22,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
@@ -62,7 +62,6 @@ import assistant.mobile.core.tasks.TasksState
 import assistant.mobile.design.ui.ActionIconButton
 import assistant.mobile.design.ui.CardTitle
 import assistant.mobile.design.ui.SegmentedChoice
-import assistant.mobile.design.ui.SelectChip
 import assistant.mobile.design.ui.Spacing
 import assistant.mobile.design.R as DesignR
 
@@ -82,61 +81,48 @@ internal fun TaskPlaces(
     val own = lists.filter { it.personalUserId == null }
     val active = own.filter { it.isProject && it.projectState == "active" } + own.filter { !it.isProject }
     val finished = own.filter { it.isProject && it.projectState != "active" }
-    var finishedOpen by remember { mutableStateOf(false) }
-    val placesLabel = stringResource(DesignR.string.tasks_places_label)
+    var expanded by remember { mutableStateOf(false) }
+    @Composable fun scopeLabel(scope: TaskScope) = stringResource(when (scope) {
+        TaskScope.All -> DesignR.string.tasks_places_all
+        TaskScope.Assigned -> DesignR.string.tasks_places_assigned
+        TaskScope.Personal -> DesignR.string.tasks_places_personal
+    })
     fun selectList(list: TaskList) = onSelect(selection.copy(
         listId = list.id, scope = TaskScope.All, view = TaskView.Open, filters = TaskFilters(),
-        sort = if (list.isProject) TaskSort.Manual else TaskSort.Priority,
+        sort = if (list.isProject) TaskSort.Manual else TaskSort.Due,
         layout = if (list.isProject) TaskLayout.Board else TaskLayout.List,
     ))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState())
-                .padding(start = Spacing.l, end = if (currentList == null) Spacing.l else Spacing.s)
-                .semantics { contentDescription = placesLabel },
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            scopes.forEach { scope ->
-                SelectChip(
-                    selected = selection.listId == null && selection.scope == scope,
-                    label = stringResource(when (scope) {
-                        TaskScope.All -> DesignR.string.tasks_places_all
-                        TaskScope.Assigned -> DesignR.string.tasks_places_assigned
-                        TaskScope.Personal -> DesignR.string.tasks_places_personal
-                    }),
-                    onClick = { onSelect(TaskSelection(scope = scope)) },
-                    testTag = "tasks_scope_${scope.wire}",
-                )
+        Box(Modifier.weight(1f).padding(start = Spacing.s)) {
+            TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("tasks_places")) {
+                Text(currentList?.name ?: scopeLabel(selection.scope), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                TaskControlIcon(DesignR.drawable.lucide_chevron_down, Modifier.padding(start = Spacing.xs))
             }
-            active.forEach { list ->
-                SelectChip(selection.listId == list.id, list.name, { selectList(list) }, "tasks_list_${list.id}")
-            }
-            if (finished.isNotEmpty()) Box {
-                FilterChip(
-                    selected = finished.any { it.id == selection.listId },
-                    onClick = { finishedOpen = true },
-                    label = { Text(stringResource(DesignR.string.tasks_places_finished)) },
-                    leadingIcon = { TaskControlIcon(DesignR.drawable.lucide_archive) },
-                    modifier = Modifier.testTag("tasks_finished_projects"),
-                )
-                DropdownMenu(expanded = finishedOpen, onDismissRequest = { finishedOpen = false }) {
-                    finished.forEach { list ->
-                        DropdownMenuItem(
-                            text = { Text(list.name) },
-                            onClick = { finishedOpen = false; selectList(list) },
-                            modifier = Modifier.testTag("tasks_list_${list.id}").semantics { selected = selection.listId == list.id },
-                        )
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                scopes.forEach { scope ->
+                    DropdownMenuItem(text = { Text(scopeLabel(scope)) },
+                        onClick = {
+                            expanded = false
+                            onSelect(TaskSelection(scope = scope, view = TaskView.Open, sort = TaskSort.Due))
+                        }, modifier = Modifier.testTag("tasks_scope_${scope.wire}")
+                            .semantics { selected = selection.listId == null && selection.scope == scope })
+                }
+                for (group in listOf(active, finished)) {
+                    if (group.isEmpty()) continue
+                    HorizontalDivider()
+                    if (group === finished) Text(stringResource(DesignR.string.tasks_places_finished),
+                        style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(Spacing.m))
+                    group.forEach { list ->
+                        DropdownMenuItem(text = { Text(list.name) }, onClick = { expanded = false; selectList(list) },
+                            modifier = Modifier.testTag("tasks_list_${list.id}").semantics { selected = selection.listId == list.id })
                     }
                 }
+                if (state.canWrite) DropdownMenuItem(
+                    text = { Text(stringResource(DesignR.string.tasks_new_project)) },
+                    leadingIcon = { TaskControlIcon(DesignR.drawable.lucide_plus) },
+                    onClick = { expanded = false; onNewProject() }, modifier = Modifier.testTag("tasks_new_project"))
             }
-            if (state.canWrite) FilterChip(
-                selected = false,
-                onClick = onNewProject,
-                label = { Text(stringResource(DesignR.string.tasks_places_new_project)) },
-                leadingIcon = { TaskControlIcon(DesignR.drawable.lucide_plus) },
-                modifier = Modifier.testTag("tasks_new_project"),
-            )
         }
         currentList?.let { list ->
             Row(Modifier.padding(end = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
@@ -193,38 +179,39 @@ private fun TaskListActions(
 @Composable
 internal fun TaskViews(state: TasksState, onSelect: (TaskSelection) -> Unit) {
     val selection = state.selection
-    val quickViews = listOf(TaskView.Today, TaskView.Upcoming, TaskView.Open)
+    val quickViews = listOf(TaskView.Open, TaskView.Today, TaskView.Done)
     val quickLabels = mapOf(
         TaskView.Today to stringResource(DesignR.string.tasks_quick_views_today),
-        TaskView.Upcoming to stringResource(DesignR.string.tasks_quick_views_upcoming),
+        TaskView.Done to stringResource(DesignR.string.tasks_states_done),
         TaskView.Open to stringResource(DesignR.string.tasks_quick_views_open),
     )
-    val otherView = selection.view.takeIf { it in listOf(TaskView.Done, TaskView.Trash) }
+    val otherView = selection.view.takeUnless { it in quickViews }
     var expanded by remember { mutableStateOf(false) }
-    val choicesWidth = 288.dp * LocalDensity.current.fontScale
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
+    val choicesWidth = 244.dp * LocalDensity.current.fontScale
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-        SegmentedChoice(
-            options = quickViews,
-            selected = selection.view.takeIf { it in quickViews },
-            onSelect = { onSelect(selection.copy(view = it)) },
-            label = { quickLabels.getValue(it) },
-            optionTestTag = { "tasks_view_$it" },
-            testTag = "tasks_views",
-            modifier = Modifier.width(choicesWidth),
-        )
+        Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            SegmentedChoice(
+                options = quickViews,
+                selected = selection.view.takeIf { it in quickViews },
+                onSelect = { onSelect(selection.copy(view = it)) },
+                label = { quickLabels.getValue(it) },
+                optionTestTag = { "tasks_view_$it" },
+                testTag = "tasks_views",
+                modifier = Modifier.width(choicesWidth),
+            )
+        }
         Box {
             val label = stringResource(otherView?.let(::taskViewLabel) ?: DesignR.string.tasks_more_views)
-            val buttonContent: @Composable () -> Unit = {
-                Text(label, maxLines = 1)
-                TaskControlIcon(DesignR.drawable.lucide_chevron_down, Modifier.padding(start = Spacing.xs))
-            }
             if (otherView != null) FilledTonalButton(
-                onClick = { expanded = true }, modifier = Modifier.testTag("tasks_more_views").semantics { selected = true },
-            ) { buttonContent() }
-            else TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("tasks_more_views")) { buttonContent() }
+                onClick = { expanded = true }, modifier = Modifier.widthIn(max = 148.dp).testTag("tasks_more_views").semantics { selected = true },
+            ) {
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                TaskControlIcon(DesignR.drawable.lucide_chevron_down)
+            } else ActionIconButton(DesignR.drawable.lucide_ellipsis, label, onClick = { expanded = true },
+                testTag = "tasks_more_views")
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                listOf(TaskView.Done, TaskView.Trash).forEach { view ->
+                listOf(TaskView.Upcoming, TaskView.All, TaskView.Trash).forEach { view ->
                     DropdownMenuItem(
                         text = { Text(stringResource(taskViewLabel(view))) },
                         onClick = { expanded = false; onSelect(selection.copy(view = view)) },

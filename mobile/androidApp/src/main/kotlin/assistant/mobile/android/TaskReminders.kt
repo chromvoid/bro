@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,9 +78,12 @@ internal fun TaskRemindersSection(task: Task, controller: TimersController, leas
         if (closed && mine.isNotEmpty()) Text(stringResource(DesignR.string.tasks_remind_silent),
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("task_reminder_silent"))
         if (state.canWrite && !closed) {
-            if (draft == null) OutlinedButton(onClick = { controller.beginReminder(task) },
-                enabled = state.draftReady && !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .testTag("task_reminder_set")) { Text(stringResource(DesignR.string.tasks_remind_about)) }
+            if (draft == null) TextButton(onClick = { controller.beginReminder(task) },
+                enabled = state.draftReady && !state.busy && state.pending.isEmpty(), modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("task_reminder_set")) {
+                Icon(painterResource(DesignR.drawable.lucide_bell), null, Modifier.size(16.dp))
+                Text(stringResource(DesignR.string.tasks_remind_about), modifier = Modifier.padding(start = 6.dp))
+            }
             else ReminderCreationForm(state, controller, draft, "task_reminder", scope, showText = false)
         }
     }

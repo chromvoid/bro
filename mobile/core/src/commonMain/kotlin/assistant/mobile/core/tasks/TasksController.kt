@@ -61,7 +61,7 @@ class TasksController(
             placeRestored = true; placeGeneration++; pendingListActivation = listId
             val project = state.value?.lists?.data?.firstOrNull { it.id == listId }?.isProject == true
             mutableState.update { it?.copy(selection = TaskSelection(listId = listId, view = TaskView.Open,
-                layout = if (project) TaskLayout.Board else TaskLayout.List, sort = if (project) TaskSort.Manual else TaskSort.Priority)) }
+                layout = if (project) TaskLayout.Board else TaskLayout.List, sort = if (project) TaskSort.Manual else TaskSort.Due)) }
         }
         visible.value = true
     }
@@ -256,6 +256,14 @@ class TasksController(
         if (!canWrite(task) || state.value?.lists?.data?.none { it.id == listId && it.writable } != false) return null
         val current = latest(task)
         return perform(TaskOperation("task.move", buildJsonObject { put("task_id", current.id); put("list_id", listId) }, mapOf(current.id to current.revision)))
+    }
+    // Keep the revision the person saw when opening the picker. A concurrent edit
+    // must cause a conflict instead of silently replacing a newer deadline.
+    suspend fun changeDeadline(task: Task, dueOn: String): TaskReceipt? {
+        if (task.deletedAt != null || task.status != "open" || !canWrite(task) || task.dueOn.orEmpty() == dueOn) return null
+        val base = fieldsOf(task)
+        val draft = TaskEditDraft(task.id, task.revision, base, base.copy(dueOn = dueOn))
+        return perform(editTaskOperation(draft))
     }
     suspend fun detachTask(task: Task) = updateTask(task, buildJsonObject { put("parent_id", JsonNull) })
     suspend fun reorderTask(task: Task, beforeId: String?): TaskReceipt? {

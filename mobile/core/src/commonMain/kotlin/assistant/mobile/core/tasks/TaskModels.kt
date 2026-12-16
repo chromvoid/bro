@@ -88,7 +88,8 @@ data class TaskCompletion(val reason: String, val taskId: String, val revision: 
     val incompleteChecklist: Int, val parentId: String?, val operation: TaskOperation, val canConfirm: Boolean)
 data class TaskQuery<T>(val data: T? = null, val loading: Boolean = false, val error: LocalizedString? = null, val stale: Boolean = false)
 data class TasksState(val namespace: AccountNamespace, val canRead: Boolean, val canWrite: Boolean,
-    val selection: TaskSelection = TaskSelection(), val lists: TaskQuery<List<TaskList>> = TaskQuery(),
+    val selection: TaskSelection = TaskSelection(view = TaskView.Open, sort = TaskSort.Due),
+    val lists: TaskQuery<List<TaskList>> = TaskQuery(),
     val spaces: TaskQuery<List<TaskSpace>> = TaskQuery(), val members: TaskQuery<List<TaskMember>> = TaskQuery(),
     val page: TaskQuery<TaskPage> = TaskQuery(), val board: TaskQuery<TaskBoard> = TaskQuery(),
     val task: TaskQuery<Task> = TaskQuery(), val children: TaskQuery<TaskPage> = TaskQuery(),

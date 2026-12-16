@@ -2,9 +2,8 @@ package assistant.mobile.core.today
 
 import assistant.mobile.core.AccountNamespace
 import assistant.mobile.core.LocalizedString
-import kotlin.math.ceil
-import kotlin.math.abs
-import kotlin.math.floor
+import assistant.mobile.core.tasks.Task
+import assistant.mobile.core.tasks.TaskPage
 
 /** Each source retains its own last successful response when a later read fails. */
 data class TodayQuery<T>(
@@ -18,7 +17,7 @@ data class TodayQuery<T>(
     fun failed(reason: LocalizedString): TodayQuery<T> = copy(loading = false, error = reason, stale = data != null)
 }
 
-enum class TodayCard { Food, Tasks, Timers, Notifications, Personal, Steps, WeightHistory }
+enum class TodayCard { Food, Tasks, Personal }
 
 data class TodayState(
     val namespace: AccountNamespace,
@@ -27,16 +26,11 @@ data class TodayState(
     val scopes: List<String>,
     val locale: String = "ru",
     val food: TodayQuery<TodayFood>? = null,
-    val tasks: TodayQuery<TodayTasks>? = null,
-    val timers: TodayQuery<TodayTimers>? = null,
-    val notifications: TodayQuery<TodayNotifications>? = null,
+    val tasks: TodayQuery<TaskPage>? = null,
     val personal: TodayQuery<TodayPersonal>? = null,
-    val steps: TodayQuery<TodayStepsOverride>? = null,
-    val weightHistory: TodayQuery<TodayWeightHistory>? = null,
 ) {
     val refreshing: Boolean get() = food?.loading == true || tasks?.loading == true ||
-        timers?.loading == true || notifications?.loading == true || personal?.loading == true ||
-        steps?.loading == true || weightHistory?.loading == true
+        personal?.loading == true
 }
 
 data class TodayFood(
@@ -63,28 +57,10 @@ data class TodayFood(
         formatTodayAmount(energyKcal, 0)
 }
 
-data class TodayTask(val id: String, val title: String, val dueOn: String?, val overdue: Boolean)
-data class TodayTasks(val today: String, val timezone: String, val items: List<TodayTask>) {
-    val preview: List<TodayTask> get() = items.sortedByDescending { it.overdue }.take(3)
-}
-data class TodayTimer(val id: String, val label: String?, val remainingSeconds: Double) {
-    fun remaining(readAtMillis: Long, nowMillis: Long): Long =
-        ceil(remainingSeconds - (nowMillis - readAtMillis).coerceAtLeast(0) / 1000.0)
-            .coerceAtLeast(0.0).toLong()
+const val TODAY_TASK_LIMIT = 3
 
-    fun clock(readAtMillis: Long, nowMillis: Long): String {
-        val seconds = remaining(readAtMillis, nowMillis)
-        val hours = seconds / 3600
-        val minutes = seconds % 3600 / 60
-        val rest = (seconds % 60).toString().padStart(2, '0')
-        return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$rest" else "$minutes:$rest"
-    }
-}
-data class TodayTimers(val items: List<TodayTimer>, val readAtMillis: Long) {
-    val nearest: TodayTimer? get() = items.minByOrNull { it.remainingSeconds }
-}
-data class TodayNotification(val id: String, val title: String, val urgent: Boolean)
-data class TodayNotifications(val items: List<TodayNotification>)
+val TaskPage.todayPreview: List<Task> get() = items.take(TODAY_TASK_LIMIT)
+
 data class TodayMetric(
     val status: String,
     val value: String?,
@@ -96,10 +72,12 @@ data class TodayMetric(
     val sources: List<TodayMetricSource> = emptyList(),
 )
 data class TodayMetricSource(val id: String?, val name: String?)
-data class TodayPersonal(val date: String, val weight: TodayMetric, val steps: TodayMetric)
-/** A manual override is evidence of an edit, not the resolved daily step total. */
-data class TodayStepsOverride(val date: String, val active: Boolean, val value: String?)
-data class TodayWeightHistory(val changeKg: String?)
+data class TodayPersonal(
+    val date: String,
+    val weight: TodayMetric,
+    val steps: TodayMetric,
+    val activeEnergy: TodayMetric,
+)
 
 /** Decimal strings stay strings until display. Missing values never pass through Number(null). */
 fun formatTodayAmount(value: String?, fraction: Int = 1, locale: String = "ru"): String {
@@ -124,12 +102,4 @@ fun formatTodayAmount(value: String?, fraction: Int = 1, locale: String = "ru"):
     val grouped = whole.reversed().chunked(3).joinToString(if (russian) "\u00a0" else ",").reversed()
     val sign = if (negative && rounded.any { it != '0' }) "-" else ""
     return sign + grouped + (if (tail.isEmpty()) "" else (if (russian) "," else ".") + tail)
-}
-
-/** The web's signedKilograms rounds a signed delta with Math.round before formatting it. */
-fun formatTodayWeightChange(value: String, locale: String = "ru"): String {
-    val change = value.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return "—"
-    val rounded = floor(change * 10 + 0.5) / 10
-    val sign = if (rounded < 0) "−" else if (rounded > 0) "+" else ""
-    return sign + formatTodayAmount(abs(rounded).toString(), 1, locale)
 }

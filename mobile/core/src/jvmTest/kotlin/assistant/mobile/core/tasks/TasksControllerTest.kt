@@ -49,6 +49,30 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class TasksControllerTest {
     @Test
+    fun listDeadlineWritesOnlyTheDateAndDoesNotOpenAnEditor() = runTest {
+        val fixture = TasksControllerFixture(this)
+        try {
+            fixture.start()
+            val controller = fixture.controller
+            val initial = assertNotNull(controller.state.value)
+            assertEquals(TaskView.Open, initial.selection.view)
+            assertEquals(TaskSort.Due, initial.selection.sort)
+            val item = assertNotNull(initial.page.data).items.single()
+            assertNull(controller.changeDeadline(item, ""))
+            assertTrue(fixture.posts.isEmpty())
+            assertNotNull(controller.changeDeadline(item, "2026-10-19"))
+            val payload = taskRequestBody(fixture.posts.single()).getValue("payload").jsonObject
+            assertEquals(buildJsonObject { put("due_on", "2026-10-19") }, payload["changes"])
+            val updated = assertNotNull(controller.state.value?.page?.data).items.single()
+            assertEquals("2026-10-19", updated.dueOn)
+            assertNotNull(controller.changeDeadline(updated, ""))
+            assertNull(controller.state.value?.page?.data?.items?.single()?.dueOn)
+            assertNull(controller.state.value?.draft)
+            assertNull(fixture.savedDraft())
+        } finally { fixture.close() }
+    }
+
+    @Test
     fun savePersistsOriginalBodyAndKeyAndConsumesDraftAfterAuthoritativeRead() = runTest {
         val fixture = TasksControllerFixture(this)
         try {
@@ -223,6 +247,7 @@ private class TasksControllerFixture(private val test: TestScope,
     val requests = mutableListOf<HttpRequestData>()
     val operationRequests get() = requests.filter { it.url.encodedPath.startsWith(TASK_OPERATIONS) }
     val posts get() = operationRequests.filter { it.method == HttpMethod.Post }
+    var serverDeadline: String? = null
     var serverTitle = "Купить молоко"
     var serverRevision = 2L
     var serverListId = "list-1"
@@ -274,7 +299,9 @@ private class TasksControllerFixture(private val test: TestScope,
                         val admitted = assertNotNull(durableWrites[key], "The operation must be durable before POST")
                         assertEquals(SubmissionState.SENDING, admitted.state)
                         assertEquals(body, taskObject(admitted.body))
-                        serverTitle = payload.getValue("changes").jsonObject.getValue("title").jsonPrimitive.content
+                        val changes = payload.getValue("changes").jsonObject
+                        if ("due_on" in changes) serverDeadline = changes.getValue("due_on").takeUnless { it == JsonNull }?.jsonPrimitive?.content
+                        else serverTitle = changes.getValue("title").jsonPrimitive.content
                         serverRevision++
                         serverWrites++
                         val receipt = buildJsonObject {
@@ -338,6 +365,7 @@ private class TasksControllerFixture(private val test: TestScope,
 
     private fun task(id: String = "t1", state: TaskState = TaskState.Todo) = buildJsonObject {
         put("id", id); put("list_id", serverListId); put("title", serverTitle)
+        serverDeadline?.let { put("due_on", it) }
         put("status", if (state == TaskState.Done) "done" else "open"); put("state", state.wire)
         put("revision", serverRevision); put("priority", 2)
     }

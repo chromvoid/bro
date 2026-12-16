@@ -478,12 +478,28 @@ internal class NativeLoopbackServer : Closeable {
                     .put("remaining_kcal", if (empty) JSONObject.NULL else "765.50").put("remaining_complete", true)
             }
             "/v1/tasks/items" -> {
-                check(query.getQueryParameter("view") == "today")
-                check(query.getQueryParameter("limit") == "5")
+                val limit = when (query.getQueryParameter("view")) {
+                    "open" -> "3"
+                    "today" -> "5" // Assistant suggestions.
+                    else -> error("Unexpected task filter")
+                }
+                check(query.getQueryParameter("limit") == limit)
                 val items = JSONArray()
-                if (!empty) items.put(JSONObject().put("id", "synthetic-today-task").put("title", "Synthetic today task")
-                    .put("status", "open").put("state", "todo").put("revision", 1)
+                if (!empty) items.put(JSONObject().put("id", "synthetic-today-task").put("title", "Забрать заказ")
+                    .put("status", "open").put("state", "in_progress").put("revision", 1).put("priority", 1)
+                    .put("checklist", JSONArray()
+                        .put(JSONObject().put("id", "one").put("text", "First step").put("done", true))
+                        .put(JSONObject().put("id", "two").put("text", "Second step").put("done", false)))
                     .put("due_on", day).put("overdue", false))
+                if (!empty && query.getQueryParameter("view") == "open") {
+                    items.put(JSONObject().put("id", "synthetic-undated").put("title", "Согласовать расписание на следующую неделю")
+                        .put("status", "open").put("revision", 1).put("state", "waiting")
+                        .put("planned_on", LocalDate.parse(day).plusDays(1).toString()))
+                    items.put(JSONObject().put("id", "synthetic-overdue").put("title", "Полить цветы")
+                        .put("status", "open").put("revision", 1)
+                        .put("subtasks", JSONObject().put("done", 2).put("total", 3))
+                        .put("due_on", LocalDate.parse(day).minusDays(1).toString()).put("overdue", true))
+                }
                 JSONObject().put("today", day).put("timezone", "Europe/Moscow").put("items", items)
                     .put("total", items.length()).put("next_cursor", JSONObject.NULL)
             }
@@ -511,11 +527,13 @@ internal class NativeLoopbackServer : Closeable {
             }
             "/v1/personal/overview" -> {
                 val metrics = JSONObject()
-                listOf("weight" to "kg", "sleep" to "min", "steps" to "count", "active_minutes" to "min").forEach { (kind, unit) ->
+                listOf("weight" to "kg", "sleep" to "min", "steps" to "count",
+                    "active_energy" to "kcal", "active_minutes" to "min").forEach { (kind, unit) ->
                     val value = when {
                         empty -> JSONObject.NULL
                         kind == "weight" -> "72.45"
                         kind == "steps" -> "3200"
+                        kind == "active_energy" -> "428.30"
                         else -> JSONObject.NULL
                     }
                     metrics.put(kind, JSONObject().put("kind", kind).put("unit", unit).put("value", value)

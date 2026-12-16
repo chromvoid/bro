@@ -61,10 +61,10 @@ class TodayControllerTest {
             assertEquals(3, fixture.requests.size)
             fixture.today.deactivate(incoming)
             runCurrent()
-            fixture.timerNow = fixture.now + 16_000
+            fixture.monotonicNow = fixture.now + 16_000
             fixture.today.activate()
             runCurrent()
-            assertEquals(10, fixture.requests.size)
+            assertEquals(6, fixture.requests.size)
         } finally { fixture.close() }
     }
 
@@ -80,20 +80,16 @@ class TodayControllerTest {
             assertNull(state.food.data)
             assertEquals("Synthetic today task", state.tasks!!.data!!.items.single().title)
             assertEquals("3200", state.personal!!.data!!.steps.value)
-            assertEquals(7, fixture.requests.size)
-            fixture.timerNow = 2_500L
-            advanceTimeBy(501)
-            assertEquals(2_500L, fixture.today.timerNowMillis.value)
+            assertEquals(3, fixture.requests.size)
+            fixture.today.invalidate(EventInvalidation.Domains(setOf(EventDomain.Timers, EventDomain.Notifications)))
+            assertEquals(3, fixture.requests.size)
             assertEquals(state, fixture.today.state.value)
             val paths = fixture.requests.associateBy { it.url.encodedPath }
             assertEquals("2026-10-16", paths.getValue("/v1/nutrition/day").url.parameters["date"])
-            assertEquals("today", paths.getValue("/v1/tasks/items").url.parameters["view"])
+            assertEquals("open", paths.getValue("/v1/tasks/items").url.parameters["view"])
             assertEquals("created", paths.getValue("/v1/tasks/items").url.parameters["sort"])
-            assertEquals("5", paths.getValue("/v1/tasks/items").url.parameters["limit"])
-            assertEquals("50", paths.getValue("/v1/notifications").url.parameters["limit"])
-            assertEquals("2026-09-16", paths.getValue("/v1/personal/history").url.parameters["from"])
-            assertEquals("2026-10-16", paths.getValue("/v1/personal/history").url.parameters["to"])
-            assertEquals("weight", paths.getValue("/v1/personal/history").url.parameters["kind"])
+            assertEquals("3", paths.getValue("/v1/tasks/items").url.parameters["limit"])
+            assertEquals(setOf("/v1/nutrition/day", "/v1/tasks/items", "/v1/personal/overview"), paths.keys)
             assertTrue(fixture.requests.all { it.method.value == "GET" && it.headers["Idempotency-Key"] == null })
             fixture.failed = null
             fixture.today.refreshCard(TodayCard.Food)
@@ -115,11 +111,7 @@ class TodayControllerTest {
             runCurrent()
             val state = fixture.today.state.value!!
             assertNull(state.food)
-            assertNull(state.timers)
             assertNull(state.personal)
-            assertNull(state.steps)
-            assertNull(state.weightHistory)
-            assertNull(state.notifications)
             fixture.requests.clear()
             fixture.today.refresh()
             assertEquals(listOf("/v1/tasks/items"), fixture.requests.map { it.url.encodedPath })
@@ -151,11 +143,12 @@ class TodayControllerTest {
     @Test
     fun midnightClearsYesterdayEvenWhenTheNextReadFails() = runTest {
         val fixture = DashboardFixture(this)
+        fixture.now = Instant.parse("2026-10-16T20:59:59.500Z").toEpochMilliseconds()
         try {
             fixture.start()
             assertNotNull(fixture.today.state.value!!.food!!.data)
             fixture.failed = "/v1/nutrition/day"
-            fixture.now += 86_400_000L
+            fixture.now += 500L
             advanceTimeBy(501)
             runCurrent()
             val next = fixture.today.state.value!!
@@ -181,7 +174,7 @@ class TodayControllerTest {
 @OptIn(ExperimentalCoroutinesApi::class)
 private class DashboardFixture(val test: TestScope) {
     var now = Instant.parse("2026-10-15T21:30:00Z").toEpochMilliseconds()
-    var timerNow: Long? = null
+    var monotonicNow: Long? = null
     private val record = featureRecord().let { it.copy(identity = it.identity.copy(
         scopes = listOf("session.control", "nutrition.read", "tasks.read", "timers.read", "personal.read"))) }
     var identity = record.identity
@@ -206,11 +199,7 @@ private class DashboardFixture(val test: TestScope) {
                 val source = when (path) {
                     "/v1/nutrition/day" -> "nutrition"
                     "/v1/tasks/items" -> "tasks"
-                    "/v1/timers/running" -> "timers"
-                    "/v1/notifications" -> "notifications"
                     "/v1/personal/overview" -> "personal"
-                    "/v1/personal/steps" -> "steps"
-                    "/v1/personal/history" -> "history"
                     else -> error("Unexpected dashboard request")
                 }
                 val day = if (path == wrongDay) "2026-10-15" else requestedDay
@@ -219,7 +208,7 @@ private class DashboardFixture(val test: TestScope) {
             }
         }
     }), FEATURE_ORIGIN, sessions, { now })
-    val today = TodayController(test.backgroundScope, sessions, http, { now }, { timerNow ?: now }, compute = StandardTestDispatcher(test.testScheduler))
+    val today = TodayController(test.backgroundScope, sessions, http, { now }, { monotonicNow ?: now }, compute = StandardTestDispatcher(test.testScheduler))
 
     suspend fun start() {
         sessions.restore()

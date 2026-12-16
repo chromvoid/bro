@@ -23,18 +23,15 @@ import assistant.mobile.android.ambient.AmbientMessages
 import assistant.mobile.android.ambient.AmbientState
 import assistant.mobile.core.GeneratedStrings
 import assistant.mobile.design.ui.AppCardSurface
-import assistant.mobile.design.ui.NavigationRow
+import assistant.mobile.design.R as DesignR
 import assistant.mobile.design.ui.Spacing
 
 /** Playback and outstanding transfers from earlier installations only. */
 @Composable
 internal fun TodayRecordingsCard(state: AmbientState, onClearQueue: () -> Unit, onRecordings: () -> Unit) {
     AppCardSurface(modifier = Modifier.fillMaxWidth()) {
-        NavigationRow(
-            title = localized(GeneratedStrings.Recordings.title),
-            onClick = onRecordings,
-            testTag = "today_recordings",
-        )
+        TodayCardHeader(localized(GeneratedStrings.Recordings.title), DesignR.drawable.lucide_archive,
+            onRecordings, Modifier.testTag("today_recordings"))
         if (state.queuedBatches > 0) {
             Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(localized(GeneratedStrings.AmbientAudio.queue(state.queuedBatches.toString())))

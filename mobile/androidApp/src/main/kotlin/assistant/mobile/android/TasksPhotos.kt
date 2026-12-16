@@ -98,7 +98,8 @@ internal fun TaskImageButton(field: String, enabled: Boolean, onClick: () -> Uni
 }
 
 @Composable
-internal fun TaskPrivatePhoto(taskId: String?, id: String, images: PrivateConversationImages, onOpen: () -> Unit, modifier: Modifier) {
+internal fun TaskPrivatePhoto(taskId: String?, id: String, images: PrivateConversationImages, onOpen: () -> Unit,
+    modifier: Modifier, enabled: Boolean = true) {
     var photo by remember(images, taskId, id) { mutableStateOf<PrivateImage?>(null) }
     var failed by remember(images, taskId, id) { mutableStateOf(false) }
     var attempt by remember(images, taskId, id) { mutableStateOf(0) }
@@ -113,7 +114,7 @@ internal fun TaskPrivatePhoto(taskId: String?, id: String, images: PrivateConver
         }
     }
     val loaded = photo
-    if (loaded != null) TaskPhotoPixels(loaded.bytes, modifier.clickable(onClick = onOpen).testTag("task_photo_$id"))
+    if (loaded != null) TaskPhotoPixels(loaded.bytes, modifier.clickable(enabled = enabled, onClick = onOpen).testTag("task_photo_$id"))
     else if (failed) TextButton(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp).testTag("task_photo_retry_$id")) {
         Text(stringResource(DesignR.string.tasks_images_unavailable))
     } else ProgressBar(modifier = modifier.testTag("task_photo_loading_$id"))

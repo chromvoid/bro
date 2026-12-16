@@ -11,16 +11,11 @@
   "tasks": {
     "today": "2026-10-16",
     "timezone": "Europe/Moscow",
-    "items": [{"id": "synthetic-task", "title": "Synthetic today task", "due_on": "2026-10-15", "overdue": true}]
+    "total": 7,
+    "items": [{"id": "synthetic-task", "title": "Synthetic today task", "status": "open", "revision": 1,
+      "state": "in_progress", "priority": 1, "due_on": "2026-10-15", "overdue": true,
+      "checklist": [{"id": "step", "text": "First step", "done": true}], "subtasks": {"done": 1, "total": 2}}]
   },
-  "timers": {"timers": [{"id": "synthetic-timer", "label": "Synthetic timer", "remaining_seconds": 542}]},
-  "notifications": {"notifications": [
-    {"id": "open", "title": "Synthetic important notification", "severity": "important", "state": "active", "unread": true},
-    {"id": "urgent", "title": "Synthetic urgent notification", "severity": "urgent", "state": "active", "unread": true},
-    {"id": "solved", "title": "Resolved", "severity": "urgent", "state": "resolved", "unread": true},
-    {"id": "read", "title": "Already read", "severity": "important", "state": "active", "unread": false},
-    {"id": "info", "title": "Information", "severity": "info", "state": "active", "unread": true}
-  ]},
   "personal": {
     "date": "2026-10-16",
     "metrics": {

@@ -59,7 +59,6 @@ import assistant.mobile.platform.KeystoreDeletionSecretStore
 import assistant.mobile.platform.NativeCorePlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -333,8 +332,8 @@ class NativeSmokeTest {
             200
         }
         login()
-        val anchors = listOf("today_card_food", "today_card_steps", "today_card_personal", "today_quick",
-            "today_card_timers", "today_card_attention", "today_card_tasks")
+        val anchors = listOf("today_card_food", "today_food_energy", "today_active_energy", "today_steps_value",
+            "today_weight_value", "today_card_tasks")
         val samples = anchors.associateWith { mutableListOf<Float>() }
         // positionInRoot remains meaningful below the fold, where boundsInRoot is clipped.
         val root = compose.onNodeWithTag("screen_Today", useUnmergedTree = true).fetchSemanticsNode()
@@ -353,37 +352,29 @@ class NativeSmokeTest {
             val today = runtime.today
             compose.waitUntil(10_000) { today.state.value?.food?.data != null }
             assertTrue(today.state.value?.personal?.loading == true)
-            compose.onNodeWithTag("today_quick_Food", useUnmergedTree = true).assertIsEnabled()
-            val timer = compose.onNodeWithTag("today_timer_synthetic-today-timer", useUnmergedTree = true)
-            awaitTag("today_timer_synthetic-today-timer", useUnmergedTree = true)
-            val initialClock = timer.fetchSemanticsNode().config[SemanticsProperties.Text]
-            android.os.SystemClock.sleep(3_000)
-            assertTrue(timer.fetchSemanticsNode().config[SemanticsProperties.Text] != initialClock)
+            compose.onNodeWithTag("today_food_energy", useUnmergedTree = true).assertIsEnabled()
+            compose.onNodeWithTag("today_quick", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("today_card_timers", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("today_card_attention", useUnmergedTree = true).assertDoesNotExist()
             overview.countDown()
             compose.waitUntil(10_000) { today.state.value?.personal?.data != null && today.state.value?.refreshing == false }
             compose.waitForIdle()
-            assertEquals("-1.2", today.state.value?.weightHistory?.data?.changeKg)
+            assertEquals("428.30", today.state.value?.personal?.data?.activeEnergy?.value)
             compose.captureScreen("today-summary")
             repeat(5) { pass ->
-                server.todayResponse = { path, result ->
-                    when (path) {
-                        "/v1/timers/running" -> result.put("timers", JSONArray())
-                        "/v1/notifications" -> result.put("notifications", JSONArray())
-                    }
-                    if (pass == 2 && path == "/v1/personal/steps") 503 else 200
+                server.todayResponse = { path, _ ->
+                    if (pass == 2 && path == "/v1/personal/overview") 503 else 200
                 }
                 runBlocking(Dispatchers.Main) { today.refresh() }
                 compose.waitForIdle()
                 val state = requireNotNull(today.state.value)
-                assertTrue(state.timers?.data?.items?.isEmpty() == true)
-                assertTrue(state.notifications?.data?.items?.isEmpty() == true)
-                assertEquals(pass == 2, state.steps?.error != null)
+                assertEquals(pass == 2, state.personal?.error != null)
                 if (pass == 2) {
                     compose.captureScreen("today-steps-error")
                     server.todayResponse = { _, _ -> 200 }
-                    runBlocking(Dispatchers.Main) { today.refreshCard(TodayCard.Steps) }
+                    runBlocking(Dispatchers.Main) { today.refreshCard(TodayCard.Personal) }
                     compose.waitForIdle()
-                    assertNull(today.state.value?.steps?.error)
+                    assertNull(today.state.value?.personal?.error)
                 }
                 onActivity { sample(root) }
             }
@@ -405,7 +396,6 @@ class NativeSmokeTest {
 
         // Change only the test composition. Never modify the emulator's display or font settings.
         val layout = mutableStateOf(Triple(360, 1f, ThemePreference.Light))
-        val attention = runtime.attention.state.value
         val lease = requireNotNull(runtime.core.sessions.lease())
         onActivity { host ->
             host.setContent {
@@ -419,9 +409,9 @@ class NativeSmokeTest {
                         }
                     }) {
                         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.requiredWidth(width.dp)) {
-                            TodayScreen(runtime.today, lease, attention, onNavigate = {}, onRecover = {},
-                                onOpenFood = {}, onOpenTask = {}, onOpenWeight = {}, onAddFood = {}, onAddTask = {},
-                                onAddWeight = {}, onAddTimer = {}, modifier = Modifier.navigationBarsPadding())
+                            TodayScreen(runtime.today, lease, onNavigate = {},
+                                onOpenFood = {}, onOpenTask = {}, onOpenHistory = { _, _ -> },
+                                onAddWeight = {}, modifier = Modifier.navigationBarsPadding())
                         }
                     }
                 }
@@ -434,7 +424,10 @@ class NativeSmokeTest {
                 if (width == 320 && scale != 1.3f) {
                     compose.captureScreen("today-$width-${scale.toInt()}-${mode.name.lowercase()}")
                 }
-                for (tag in listOf("today_food_energy", "today_steps_value", "today_weight_value")) {
+                fun cardSize(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().size
+                assertEquals(cardSize("today_card_food"), cardSize("today_card_tasks"))
+                for (tag in listOf("today_food_balance", "today_food_energy", "today_active_energy",
+                    "today_steps_value", "today_weight_value")) {
                     val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
                     val results = mutableListOf<TextLayoutResult>()
                     compose.runOnIdle { node.config[SemanticsActions.GetTextLayoutResult].action!!(results) }

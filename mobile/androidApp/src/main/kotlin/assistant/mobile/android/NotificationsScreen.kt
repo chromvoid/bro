@@ -43,6 +43,9 @@ import assistant.mobile.core.notifications.AppNotification
 import assistant.mobile.core.notifications.NotificationQuery
 import assistant.mobile.core.notifications.NotificationsController
 import assistant.mobile.core.notifications.notificationDestination
+import assistant.mobile.core.today.TodayAttentionController
+import assistant.mobile.core.today.TodayAttentionEntry
+import assistant.mobile.design.ui.NavigationRow
 import assistant.mobile.design.R as DesignR
 import java.time.Instant
 import java.time.ZoneId
@@ -53,6 +56,8 @@ import kotlinx.coroutines.launch
 internal fun NotificationsScreen(
     controller: NotificationsController,
     lease: SessionLease,
+    attention: TodayAttentionController,
+    onRecover: (TodayAttentionEntry) -> Unit,
     onOpen: (AppNotification) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -61,9 +66,22 @@ internal fun NotificationsScreen(
     val scope = rememberCoroutineScope()
     var resolvedExpanded by remember(lease.namespace) { mutableStateOf(false) }
     NotificationsLifecycle(controller, lease)
+    TodayAttentionLifecycle(attention)
+    val journal by attention.state.collectAsStateWithLifecycle()
+    val pending = journal.takeIf { it.namespace == lease.namespace }
     RefreshableScreen("screen_Notifications", title = localized(GeneratedStrings.Notifications.title),
         isRefreshing = state?.list?.let { it.loading && it.data != null } == true,
-        onRefresh = { scope.launch { controller.refresh() } }, modifier = modifier) {
+        onRefresh = { attention.refresh(); scope.launch { controller.refresh() } }, modifier = modifier) {
+        pending?.error?.let { ErrorMessage(it, "notifications_journal_error") }
+        val entries = pending?.entries.orEmpty()
+        if (entries.isNotEmpty()) {
+            Text(localized(GeneratedStrings.Today.attentionText(entries.size.toDouble(), entries.size.toString())),
+                style = MaterialTheme.typography.bodyMedium)
+            entries.forEach { entry ->
+                NavigationRow(title = localized(entry.label), supporting = localized(GeneratedStrings.Outcome.check),
+                    onClick = { onRecover(entry) })
+            }
+        }
         if (state == null) StatusMessage(GeneratedStrings.State.loading, "notifications_loading")
         state?.let { current ->
             if (current.unread > 0) {
@@ -76,7 +94,7 @@ internal fun NotificationsScreen(
             current.error?.let { ErrorMessage(it, "notifications_error") }
             current.notice?.let { StatusMessage(it, "notifications_notice") }
             current.list.data?.let {
-                if (current.items.isEmpty()) {
+                if (current.items.isEmpty() && entries.isEmpty()) {
                     Text(localized(GeneratedStrings.Notifications.emptyTitle), style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.testTag("notifications_empty"))
                     Text(localized(GeneratedStrings.Notifications.emptyText))
@@ -93,7 +111,7 @@ internal fun NotificationsScreen(
                             onSnoozeMorning = { scope.launch { controller.snoozeUntil(notification.id, controller.nextMorning()) } })
                     }
                     active.forEach { notification -> cards(notification) }
-                    if (active.isEmpty()) Text(localized(GeneratedStrings.Notifications.allClear),
+                    if (active.isEmpty() && entries.isEmpty()) Text(localized(GeneratedStrings.Notifications.allClear),
                         modifier = Modifier.testTag("notifications_clear"))
                     if (resolved.isNotEmpty()) {
                         TextButton(onClick = { resolvedExpanded = !resolvedExpanded },
@@ -105,6 +123,23 @@ internal fun NotificationsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TodayAttentionLifecycle(controller: TodayAttentionController) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(controller, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> controller.activate()
+                Lifecycle.Event.ON_STOP -> controller.deactivate()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate()
+        onDispose { lifecycle.removeObserver(observer); controller.deactivate() }
     }
 }
 

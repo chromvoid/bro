@@ -30,7 +30,6 @@ import assistant.mobile.core.NativeUpdateHttpClient
 import assistant.mobile.core.assistant.AssistantController
 import assistant.mobile.core.today.TodayController
 import assistant.mobile.core.today.TodayAttentionController
-import assistant.mobile.core.today.TodayCard
 import assistant.mobile.core.tasks.TasksController
 import assistant.mobile.core.tasks.TaskAssistantController
 import assistant.mobile.core.timers.TimersController
@@ -396,11 +395,11 @@ class NativeRuntime(
     val food = FoodController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs, compute = Dispatchers.Default)
     val tasks = TasksController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs, compute = Dispatchers.Default)
     val timers = TimersController(scope, core.sessions, core.http, core.submissions, core.drafts, clockMs,
-        onChanged = { today.refreshCard(TodayCard.Timers); notificationDelivery.sync() })
+        onChanged = { notificationDelivery.sync() })
     val notificationPlatform = AndroidNotifications.get(context)
     val notificationDelivery = NativeNotificationCoordinator(scope, core.sessions, core.http, notificationPlatform, clockMs)
     val notifications = NotificationsController(scope, core.sessions, core.http,
-        onChanged = { today.refreshCard(TodayCard.Notifications); notificationDelivery.sync() }, clockMs = clockMs)
+        onChanged = { notificationDelivery.sync() }, clockMs = clockMs)
     val taskAssistant = TaskAssistantController(scope, core.sessions, core.http, core.drafts, tasks)
     val bodyPresentation = BodyPresentationController(scope, core.sessions, core.http, core.submissions)
     val bodyAssets = AndroidBodyAssetRepository(context, core.http, core.sessions)
