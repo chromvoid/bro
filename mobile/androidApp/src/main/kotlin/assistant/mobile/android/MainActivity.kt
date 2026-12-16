@@ -87,7 +87,7 @@ open class MainActivity : ComponentActivity() {
                 return NativeRuntimeFactory.create(applicationContext) as T
             }
         })[NativeRuntime::class.java]
-        runtime.acceptNotificationOpen(notificationOpen)
+        if (savedInstanceState == null) runtime.acceptNotificationOpen(notificationOpen)
         runtime.locationPermission.attach(this,
             foreground = { locationPermissions.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,
                 Manifest.permission.ACCESS_FINE_LOCATION)) },
@@ -103,7 +103,7 @@ open class MainActivity : ComponentActivity() {
                 shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) },
         )
         acceptAuthLink(incoming)
-        acceptApplicationLink(assistantUri)
+        if (savedInstanceState == null) acceptApplicationLink(assistantUri)
         val preferences = ThemePreferences(this)
         val initialTheme = ThemePreference.entries.find { it.name == preferences.read() } ?: ThemePreference.System
         val initialDark = when (initialTheme) {
@@ -126,25 +126,17 @@ open class MainActivity : ComponentActivity() {
                         enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
                     },
                 ) {
-                    val assistantNavigation by runtime.assistantNavigation.collectAsState()
-                    val taskNavigation by runtime.taskNavigation.collectAsState()
-                    val deviceNavigation by runtime.deviceNavigation.collectAsState()
-                    val timerNavigation by runtime.timerNavigation.collectAsState()
-                    val personalNavigation by runtime.personalNavigation.collectAsState()
-                    val pluginNavigation by runtime.pluginNavigation.collectAsState()
-                    val circleNavigation by runtime.circleNavigation.collectAsState()
-                    val activityNavigation by runtime.activityNavigation.collectAsState()
-                    val notificationNavigation by runtime.notificationNavigation.collectAsState()
-                    val sectionNavigation by runtime.sectionNavigation.collectAsState()
                     val keepCallScreenAwake by runtime.keepCallScreenAwake.collectAsState()
                     DisposableEffect(keepCallScreenAwake) {
                         if (keepCallScreenAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                     }
-                    val placesNavigation by runtime.placesNavigation.collectAsState()
                     val serverInvitation by runtime.serverInvitation.collectAsState()
+                    val navigation by runtime.navigation.collectAsState()
                     NativeApp(
+                        command = navigation.firstOrNull(),
+                        onCommandHandled = runtime::navigationHandled,
                         launcherStart = launcherStart,
                         theme = theme,
                         onThemeChanged = { theme = it; preferences.write(it.name) },
@@ -191,8 +183,6 @@ open class MainActivity : ComponentActivity() {
                         speechSettings = runtime.speechSettings,
                         ambient = runtime.ambient,
                         recordings = runtime.recordings,
-                        sectionNavigation = sectionNavigation,
-                        onSectionNavigationHandled = runtime::sectionNavigationHandled,
                         dictationPermission = runtime.dictationPermission,
                         photos = runtime.photos,
                         images = runtime.images,
@@ -204,26 +194,6 @@ open class MainActivity : ComponentActivity() {
                         appVersion = BuildConfig.VERSION_NAME,
                         updates = runtime.updates,
                         onInstallPermission = { runtime.updatePlatform.requestInstallPermission(this@MainActivity) },
-                        assistantNavigation = assistantNavigation,
-                        onAssistantNavigationHandled = runtime::assistantNavigationHandled,
-                        taskNavigation = taskNavigation,
-                        onTaskNavigationHandled = runtime::taskNavigationHandled,
-                        deviceNavigation = deviceNavigation,
-                        onDeviceNavigationHandled = runtime::deviceNavigationHandled,
-                        timerNavigation = timerNavigation,
-                        onTimerNavigationHandled = runtime::timerNavigationHandled,
-                        personalNavigation = personalNavigation,
-                        onPersonalNavigationHandled = runtime::personalNavigationHandled,
-                        pluginNavigation = pluginNavigation,
-                        onPluginNavigationHandled = runtime::pluginNavigationHandled,
-                        circleNavigation = circleNavigation,
-                        onCircleNavigationHandled = runtime::circleNavigationHandled,
-                        activityNavigation = activityNavigation,
-                        onActivityNavigationHandled = runtime::activityNavigationHandled,
-                        notificationNavigation = notificationNavigation,
-                        onNotificationNavigationHandled = runtime::notificationNavigationHandled,
-                        placesNavigation = placesNavigation,
-                        onPlacesNavigationHandled = runtime::placesNavigationHandled,
                         serverName = runtime.selectedServerName,
                         serverOrigin = runtime.selectedServerOrigin,
                         defaultServerOrigin = runtime.defaultServerOrigin,

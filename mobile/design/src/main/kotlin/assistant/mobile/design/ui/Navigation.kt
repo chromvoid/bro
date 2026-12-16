@@ -27,6 +27,7 @@ object NavigationMotion {
     const val TabEnterMs = 90
     const val DetailMs = 300
     const val BackMs = 250
+    const val SheetMs = 280
 }
 
 /** A destination and its optional icon, description and test tag. */

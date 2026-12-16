@@ -165,7 +165,12 @@ class TasksControllerTest {
             fixture.rejectNextEdit = true
             fixture.controller.submitEdit()
             val draft = assertNotNull(fixture.controller.state.value!!.draft)
-            fixture.controller.closeTask()
+            fixture.controller.deactivate()
+            fixture.controller.closeEditor("another")
+            fixture.controller.activate()
+            assertEquals(draft, fixture.controller.state.value!!.draft)
+            fixture.controller.closeEditor("t1")
+            assertNull(fixture.controller.state.value!!.draft)
             runCurrent()
             fixture.controller.openTask("t1")
             assertEquals(draft, fixture.controller.state.value!!.draft)

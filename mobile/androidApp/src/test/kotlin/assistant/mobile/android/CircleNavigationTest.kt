@@ -1,11 +1,59 @@
 package assistant.mobile.android
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CircleNavigationTest {
+    @Test
+    fun tabHistoryPreservesEditorsAndExternalRoutesChooseTheirOwner() {
+        var closed = 0
+        val state = NavigationState(
+            primaryNavigation.associate { it.screen to NavBackStack<NavKey>(Destination.Section(it.screen)) },
+            mutableStateOf(FamilyScreen.Today),
+        )
+        val nav = NavigationController(state, { closed++ })
+        val task = Destination.Detail(FamilyDetail.Task, "sample")
+        val stats = Destination.Section(FamilyScreen.FoodStats)
+        nav.push(task)
+        nav.push(task)
+        assertEquals(2, state.stack.size)
+        nav.pop()
+        assertEquals(Destination.Section(FamilyScreen.Today), nav.current)
+        nav.selectTab(FamilyScreen.Food)
+        nav.push(stats)
+        nav.openExternal(task)
+        nav.openExternal(task)
+        assertEquals(FamilyScreen.Tasks, nav.tab)
+        assertEquals(2, state.stack.size)
+        nav.openExternal(Destination.Detail(FamilyDetail.AssistantMessage, "message"))
+        assertEquals(FamilyScreen.Assistant, nav.tab)
+        assertEquals(1, state.stack.size)
+        nav.selectTab(FamilyScreen.Food)
+        assertEquals(stats, nav.current)
+        nav.selectTab(FamilyScreen.Tasks)
+        assertEquals(task, nav.current)
+        assertEquals(1, closed)
+        nav.selectTab(FamilyScreen.Tasks)
+        assertEquals(2, closed)
+        assertEquals(Destination.Section(FamilyScreen.Tasks), nav.current)
+        nav.selectTab(FamilyScreen.Tasks)
+        assertTrue(nav.wantsScroll(FamilyScreen.Tasks, nav.current))
+        nav.consumeScroll()
+        nav.pop()
+        assertEquals(Destination.Section(FamilyScreen.Today), nav.current)
+        val create = Destination.TaskNew()
+        nav.push(create)
+        nav.selectTab(FamilyScreen.Tasks)
+        nav.push(Destination.TaskNew("other"))
+        assertEquals(FamilyScreen.Today, nav.tab)
+        assertEquals(create, nav.current)
+    }
+
     @Test
     fun navigationChoosesMotionFromBothScenes() {
         val root = Destination.Section(FamilyScreen.Today).sceneMotion()
@@ -15,6 +63,7 @@ class CircleNavigationTest {
         assertEquals(SceneMotion.Tab, transitionMotion(root, tasks, back = false))
         assertEquals(SceneMotion.Tab, transitionMotion(tasks, root, back = true))
         assertEquals(SceneMotion.Detail, transitionMotion(tasks, detail, back = false))
+        assertEquals(SceneMotion.Tab, transitionMotion(tasks, detail, back = false, switchingTabs = true))
         assertEquals(SceneMotion.Detail, transitionMotion(detail, tasks, back = true))
         listOf(Destination.Section(FamilyScreen.Assistant), Destination.AssistantEntry(),
             Destination.Detail(FamilyDetail.AssistantMessage, "sample")).forEach { chat ->

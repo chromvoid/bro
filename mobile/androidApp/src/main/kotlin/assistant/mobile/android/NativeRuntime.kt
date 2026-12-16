@@ -119,19 +119,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-data class SectionNavigationRequest(val screen: FamilyScreen, val sequence: Long)
-data class AssistantNavigationRequest(val messageId: String?, val sequence: Long)
-data class TaskNavigationRequest(val taskId: String? = null, val listId: String? = null, val sequence: Long)
-data class DeviceNavigationRequest(val deviceId: String?, val sequence: Long)
-data class NotificationNavigationRequest(val target: NotificationDestination, val sequence: Long,
-    val owner: SessionLease?)
-data class PersonalNavigationRequest(val screen: FamilyScreen, val sourceId: String? = null,
-    val rowKey: String? = null, val sequence: Long)
-data class PluginNavigationRequest(val installation: String?, val screen: String = "home", val coin: String? = null, val sequence: Long)
-data class CircleNavigationRequest(val destination: Destination, val sequence: Long)
-data class ActivityNavigationRequest(val sessionId: String?, val sequence: Long)
-data class PlacesNavigationRequest(val date: String?, val settings: Boolean, val sequence: Long)
-
 /** Activity-retained graph: configuration changes never create a second session/event owner. */
 class NativeRuntime(
     context: Context,
@@ -180,56 +167,27 @@ class NativeRuntime(
     private var callAudioClaimed = false
     private val mutableKeepCallScreenAwake = MutableStateFlow(false)
     val keepCallScreenAwake: StateFlow<Boolean> = mutableKeepCallScreenAwake.asStateFlow()
-    private val mutableAssistantNavigation = MutableStateFlow<AssistantNavigationRequest?>(null)
-    internal val assistantNavigation: StateFlow<AssistantNavigationRequest?> = mutableAssistantNavigation.asStateFlow()
-    private val mutableTaskNavigation = MutableStateFlow<TaskNavigationRequest?>(null)
-    internal val taskNavigation: StateFlow<TaskNavigationRequest?> = mutableTaskNavigation.asStateFlow()
-    private val mutableDeviceNavigation = MutableStateFlow<DeviceNavigationRequest?>(null)
-    internal val deviceNavigation: StateFlow<DeviceNavigationRequest?> = mutableDeviceNavigation.asStateFlow()
-    private val mutablePersonalNavigation = MutableStateFlow<PersonalNavigationRequest?>(null)
-    internal val personalNavigation: StateFlow<PersonalNavigationRequest?> = mutablePersonalNavigation.asStateFlow()
-    private val mutablePluginNavigation = MutableStateFlow<PluginNavigationRequest?>(null)
-    internal val pluginNavigation: StateFlow<PluginNavigationRequest?> = mutablePluginNavigation.asStateFlow()
-    private val mutableCircleNavigation = MutableStateFlow<CircleNavigationRequest?>(null)
-    internal val circleNavigation: StateFlow<CircleNavigationRequest?> = mutableCircleNavigation.asStateFlow()
-    private val mutableSectionNavigation = MutableStateFlow<SectionNavigationRequest?>(null)
-    internal val sectionNavigation = mutableSectionNavigation.asStateFlow()
-    internal fun openSection(screen: FamilyScreen) {
-        mutableSectionNavigation.value = SectionNavigationRequest(screen, ++navigationSequence)
-    }
-    internal fun sectionNavigationHandled(request: SectionNavigationRequest) {
-        mutableSectionNavigation.compareAndSet(request, null)
-    }
     private var navigationSequence = 0L
-    private val mutableActivityNavigation = MutableStateFlow<ActivityNavigationRequest?>(null)
-    internal val activityNavigation: StateFlow<ActivityNavigationRequest?> = mutableActivityNavigation.asStateFlow()
-    private val mutablePlacesNavigation = MutableStateFlow<PlacesNavigationRequest?>(null)
-    internal val placesNavigation: StateFlow<PlacesNavigationRequest?> = mutablePlacesNavigation.asStateFlow()
-    internal fun openPlaces(date: String? = null) {
-        mutablePlacesNavigation.value = PlacesNavigationRequest(date, false, ++navigationSequence)
-    }
-    internal fun openLocationSettings() {
-        mutablePlacesNavigation.value = PlacesNavigationRequest(null, true, ++navigationSequence)
-    }
-    internal fun placesNavigationHandled(request: PlacesNavigationRequest) {
-        mutablePlacesNavigation.compareAndSet(request, null)
+    private val pendingNavigation = MutableStateFlow<List<NavigationCommand>>(emptyList())
+    internal val navigation = pendingNavigation.asStateFlow()
+
+    private fun navigate(destination: Destination?) {
+        pendingNavigation.value += NavigationCommand(++navigationSequence, destination, core.sessions.lease())
     }
 
-    internal fun openActivity(sessionId: String? = null) {
-        mutableActivityNavigation.value = ActivityNavigationRequest(sessionId, ++navigationSequence)
+    internal fun navigationHandled(command: NavigationCommand) {
+        val pending = pendingNavigation.value
+        if (pending.firstOrNull() == command) pendingNavigation.value = pending.drop(1)
     }
 
-    internal fun activityNavigationHandled(request: ActivityNavigationRequest) {
-        mutableActivityNavigation.compareAndSet(request, null)
-    }
-    private val mutableNotificationNavigation = MutableStateFlow<NotificationNavigationRequest?>(null)
-    internal val notificationNavigation = mutableNotificationNavigation.asStateFlow()
-    internal fun openNotification(target: NotificationDestination) {
-        mutableNotificationNavigation.value = NotificationNavigationRequest(target, ++navigationSequence, core.sessions.lease())
-    }
-    internal fun notificationNavigationHandled(request: NotificationNavigationRequest) {
-        mutableNotificationNavigation.compareAndSet(request, null)
-    }
+    internal fun openSection(screen: FamilyScreen) = navigate(Destination.Section(screen))
+    internal fun openPlaces(date: String? = null) = navigate(
+        date?.let { Destination.Detail(FamilyDetail.PlacesDay, it) } ?: Destination.Section(FamilyScreen.Places))
+    internal fun openLocationSettings() = openSection(FamilyScreen.LocationSettings)
+    internal fun openActivity(sessionId: String? = null) = navigate(
+        sessionId?.let { Destination.Detail(FamilyDetail.ActivitySession, it) } ?: Destination.Section(FamilyScreen.Activity))
+    internal fun openNotification(target: NotificationDestination) = navigate(target.nativeDestination())
+
     internal fun acceptNotificationOpen(open: NotificationOpen?) {
         if (open == null) return
         scope.launch {
@@ -243,59 +201,28 @@ class NativeRuntime(
             }
         }
     }
-    private val mutableTimerNavigation = MutableStateFlow<Long?>(null)
-    internal val timerNavigation: StateFlow<Long?> = mutableTimerNavigation.asStateFlow()
+    internal fun openTimers() = openSection(FamilyScreen.Timers)
+    internal fun openPlugin(installation: String?, screen: String = "home", coin: String? = null) =
+        navigate(installation?.let { Destination.Plugin(it, screen, coin) })
 
-    internal fun openTimers() { mutableTimerNavigation.value = ++navigationSequence }
-    internal fun timerNavigationHandled(sequence: Long) { mutableTimerNavigation.compareAndSet(sequence, null) }
+    internal fun openTasks(taskId: String? = null, listId: String? = null) = navigate(when {
+        taskId != null -> Destination.Detail(FamilyDetail.Task, taskId)
+        listId != null -> Destination.TaskList(listId)
+        else -> Destination.Section(FamilyScreen.Tasks)
+    })
 
-    internal fun openPlugin(installation: String?, screen: String = "home", coin: String? = null) {
-        mutablePluginNavigation.value = PluginNavigationRequest(installation, screen, coin, ++navigationSequence)
-    }
+    internal fun openAssistant(messageId: String?) = navigate(
+        messageId?.let { Destination.Detail(FamilyDetail.AssistantMessage, it) } ?: Destination.Section(FamilyScreen.Assistant))
+    internal fun openDevice(deviceId: String?) = navigate(
+        deviceId?.let { Destination.Detail(FamilyDetail.Device, it) } ?: Destination.Section(FamilyScreen.Devices))
 
-    internal fun pluginNavigationHandled(request: PluginNavigationRequest) {
-        mutablePluginNavigation.compareAndSet(request, null)
-    }
+    internal fun openPersonal(screen: FamilyScreen, sourceId: String? = null, rowKey: String? = null) = navigate(when {
+        sourceId != null && rowKey != null -> Destination.Detail(FamilyDetail.PersonalSourceRow, rowKey, sourceId)
+        sourceId != null -> Destination.Detail(FamilyDetail.PersonalSource, sourceId)
+        else -> Destination.Section(screen)
+    })
 
-    internal fun openTasks(taskId: String? = null, listId: String? = null) {
-        mutableTaskNavigation.value = TaskNavigationRequest(taskId, listId, ++navigationSequence)
-    }
-
-    internal fun taskNavigationHandled(request: TaskNavigationRequest) {
-        mutableTaskNavigation.compareAndSet(request, null)
-    }
-
-    internal fun openAssistant(messageId: String?) {
-        mutableAssistantNavigation.value = AssistantNavigationRequest(messageId, ++navigationSequence)
-    }
-
-    internal fun assistantNavigationHandled(request: AssistantNavigationRequest) {
-        mutableAssistantNavigation.compareAndSet(request, null)
-    }
-
-    internal fun openDevice(deviceId: String?) {
-        mutableDeviceNavigation.value = DeviceNavigationRequest(deviceId, ++navigationSequence)
-    }
-
-    internal fun deviceNavigationHandled(request: DeviceNavigationRequest) {
-        mutableDeviceNavigation.compareAndSet(request, null)
-    }
-
-    internal fun openPersonal(screen: FamilyScreen, sourceId: String? = null, rowKey: String? = null) {
-        mutablePersonalNavigation.value = PersonalNavigationRequest(screen, sourceId, rowKey, ++navigationSequence)
-    }
-
-    internal fun personalNavigationHandled(request: PersonalNavigationRequest) {
-        mutablePersonalNavigation.compareAndSet(request, null)
-    }
-
-    internal fun openCircle(destination: Destination) {
-        mutableCircleNavigation.value = CircleNavigationRequest(destination, ++navigationSequence)
-    }
-
-    internal fun circleNavigationHandled(request: CircleNavigationRequest) {
-        mutableCircleNavigation.compareAndSet(request, null)
-    }
+    internal fun openCircle(destination: Destination) = navigate(destination)
 
     private val database: JournalDatabase = NativeCorePlatform.journal(context)
     private val journal: RoomJournalStore = RoomJournalStore(database)
@@ -569,6 +496,7 @@ class NativeRuntime(
             var previous: SessionLease? = null
             core.sessions.leases.collect { lease ->
                 if (previous != null && previous !== lease) {
+                    pendingNavigation.value = pendingNavigation.value.filter { it.owner === lease && lease != null }
                     clearLocalRecording(previous?.namespace)
                 }
                 previous = lease

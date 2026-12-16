@@ -94,6 +94,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
 
+internal fun TasksState.forEditor(taskId: String?): TasksState? = takeIf {
+    (task.data == null || task.data?.id == taskId) && (draft == null || draft?.taskId == taskId)
+}
+
 internal fun departingTaskState(live: TasksState?, rendered: TasksState?): TasksState? =
     if (live?.canRead == true && rendered?.namespace == live.namespace) rendered else live
 
@@ -122,15 +126,19 @@ internal fun TaskDetailScreen(
     // closeTask saves the draft and clears shared state at commit. Keep the last
     // rendered editor only in this entry, until Navigation disposes the outgoing scene.
     var rendered by remember(lease, taskId) { mutableStateOf<TasksState?>(null) }
-    val state = if (isCurrent) live else departingTaskState(live, rendered)
+    val matching = live?.forEditor(taskId)
+    val state = if (isCurrent) matching else departingTaskState(live, rendered)?.forEditor(taskId)
     SideEffect {
         if (live?.canRead != true) rendered = null
-        else if (isCurrent && (live.task.data != null || live.draft != null)) rendered = live
+        else if (isCurrent && matching != null && (live.task.data != null || live.draft != null)) rendered = live
     }
     val scope = rememberCoroutineScope()
     LaunchedEffect(controller, lease, taskId, initialListId, initialState, isCurrent) {
         if (!isCurrent) return@LaunchedEffect
         controller.activate()
+        val draft = controller.state.value?.draft
+        if (draft != null && draft.taskId == taskId) return@LaunchedEffect
+        if (draft != null) controller.closeTask()
         if (taskId != null) controller.openTask(taskId)
         else if (controller.state.value?.draft?.let { it.taskId == null } != true) {
             controller.beginCreate(initialListId)

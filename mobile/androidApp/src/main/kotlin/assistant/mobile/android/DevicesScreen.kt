@@ -26,13 +26,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -284,19 +282,22 @@ internal fun DevicesSheet(
     val state = observed?.takeIf { it.namespace == lease.namespace }
     val scope = rememberCoroutineScope()
     LaunchedEffect(controller, lease) { controller.refresh() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NavigationSheet(onDismiss) { close ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp).testTag("devices_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DeviceHeading(GeneratedStrings.Devices.Status.title)
-            whoop?.let { WhoopHeaderRow(it, timezone, onOpenSource, accountUser = lease.namespace.userId) }
-            GlassesCard(onOpenGlasses)
-            ring?.let { RingCard(it, timezone, ringCollectors, lease, onOpenRingOriginals) }
+            whoop?.let { WhoopHeaderRow(it, timezone, { source -> close(); onOpenSource(source) }, accountUser = lease.namespace.userId) }
+            GlassesCard { close(); onOpenGlasses() }
+            ring?.let { controller ->
+                RingCard(controller, timezone, ringCollectors, lease,
+                    onOpenRingOriginals?.let { open -> { metric -> close(); open(metric) } })
+            }
             if (state == null) StatusMessage(GeneratedStrings.State.loading)
             state?.let { current ->
                 DevicesQueryStatus(current.devices, "devices_sheet") { scope.launch { controller.refresh() } }
                 current.devices.data.orEmpty().filter { it.kind == "display" }.forEach { device ->
                     OutlinedCard(Modifier.fillMaxWidth().clickable {
-                        onDismiss()
+                        close()
                         onOpenDisplay(device.id)
                     }.testTag("sheet_esp_${device.id}")) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

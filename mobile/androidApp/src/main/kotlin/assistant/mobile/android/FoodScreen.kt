@@ -105,6 +105,7 @@ internal fun FoodScreen(
     scroll: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
+    OnTabReselected { scroll.scrollToItem(0) }
     val observed by controller.state.collectAsStateWithLifecycle()
     val state = observed?.takeIf { it.namespace == lease.namespace }
     val owner = LocalLifecycleOwner.current
@@ -112,11 +113,17 @@ internal fun FoodScreen(
     var selecting by remember(lease.namespace, state?.selectedDay) { mutableStateOf(false) }
     var selected by remember(lease.namespace, state?.selectedDay) { mutableStateOf(emptySet<String>()) }
     var grouping by remember(lease.namespace, state?.selectedDay) { mutableStateOf(false) }
+    var entryDay by rememberSaveable(lease.namespace, initialDate) { mutableStateOf(initialDate) }
+    val selectDay: (String) -> Unit = { day ->
+        entryDay = day
+        scope.launch { controller.selectDay(day) }
+    }
     DisposableEffect(controller, lease, owner, initialDate) {
         val visibilityOwner = Any()
         var firstActivation = true
         fun activate() {
-            controller.activate(if (firstActivation) initialDate else null, visibilityOwner)
+            controller.activate(if (firstActivation) entryDay else null, visibilityOwner)
+            if (entryDay == null) entryDay = controller.state.value?.selectedDay
             firstActivation = false
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -159,11 +166,9 @@ internal fun FoodScreen(
                         }
                         if (state == null) StatusMessage(GeneratedStrings.State.loading, "food_loading")
                         state?.let { current ->
-                            FoodDayNavigation(current) { day -> scope.launch { controller.selectDay(day) } }
+                            FoodDayNavigation(current, selectDay)
                             FoodQueryStatus(current.week, "week") { scope.launch { controller.refresh() } }
-                            FoodWeekStrip(current.selectedDay, current.today, current.week.data.orEmpty()) { day ->
-                                scope.launch { controller.selectDay(day) }
-                            }
+                            FoodWeekStrip(current.selectedDay, current.today, current.week.data.orEmpty(), selectDay)
                             if (current.draft == null) FoodPending(current, controller)
                             current.error?.let { ErrorMessage(it, "food_error") }
                             FoodQueryStatus(current.day, "day") { scope.launch { controller.refresh() } }

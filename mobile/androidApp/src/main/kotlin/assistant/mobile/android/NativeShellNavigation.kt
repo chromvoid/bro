@@ -2,6 +2,7 @@ package assistant.mobile.android
 
 import android.os.Trace
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,23 +11,24 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.navigation3.scene.Scene
-import kotlinx.coroutines.launch
-import androidx.navigation3.runtime.NavBackStack
-import androidx.navigation3.runtime.NavKey
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,21 +36,35 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,15 +72,104 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.scene.Scene
+import androidx.navigation3.ui.NavDisplay
 import assistant.mobile.core.NativeIdentity
 import assistant.mobile.core.ThemePreference
+import assistant.mobile.design.R as DesignR
 import assistant.mobile.design.navigationBarContainer
+import assistant.mobile.design.ui.NavigationMotion
 import assistant.mobile.design.ui.QuickActionRow
 import assistant.mobile.design.ui.QuickActionTile
 import assistant.mobile.design.ui.SegmentedChoice
 import assistant.mobile.design.ui.Spacing
-import assistant.mobile.design.ui.NavigationMotion
-import assistant.mobile.design.R as DesignR
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NavigationScaffold(
+    navigation: NavigationController,
+    scopes: List<String>,
+    onVoice: () -> Unit,
+    panels: @Composable (Boolean) -> Unit,
+    leading: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    screen: @Composable (FamilyScreen, Destination) -> Unit,
+) {
+    val imeVisible = WindowInsets.isImeVisible
+    val tabBarVisible = navigation.current.hasTabBar() && !imeVisible
+    val density = LocalDensity.current
+    var panelsHeight by remember { mutableStateOf(0.dp) }
+    var tabHeight by remember { mutableStateOf(0.dp) }
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+        bottomBar = {
+            Column {
+                Column(Modifier.onSizeChanged { panelsHeight = with(density) { it.height.toDp() } }) {
+                    panels(!tabBarVisible)
+                }
+                if (tabBarVisible) {
+                    Box(Modifier.onSizeChanged { tabHeight = with(density) { it.height.toDp() } }) {
+                        NativeTabBar(scopes, navigation.tab,
+                            onOpen = navigation::selectTab, onVoice = onVoice)
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        val render: @Composable (FamilyScreen, Destination) -> Unit = { owner, destination ->
+            val topLevel = destination.isTopLevel()
+            val chrome = ScreenChrome(
+                onBack = if (topLevel || destination == Destination.Section(FamilyScreen.Welcome)) null else navigation::pop,
+                consumeReselect = if (navigation.wantsScroll(owner, destination)) navigation::consumeScroll else null,
+                leading = if (destination == Destination.Section(FamilyScreen.Today)) leading else null,
+                actions = { if (topLevel) actions() },
+            )
+            CompositionLocalProvider(LocalScreenChrome provides chrome) {
+                val firstDraw = remember(destination) { FirstSceneDraw(destination) }
+                val lifecycle = LocalLifecycleOwner.current.lifecycle
+                DisposableEffect(lifecycle, destination) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) firstDraw.resumed()
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                }
+                // Read bar heights in layout and keep each scene's own bottom inset.
+                val reserveTabs = destination.hasTabBar() && !imeVisible
+                val insets = remember(padding, reserveTabs) {
+                    object : PaddingValues by padding {
+                        override fun calculateBottomPadding() = panelsHeight + if (reserveTabs) tabHeight else 0.dp
+                    }
+                }
+                Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)
+                    .background(MaterialTheme.colorScheme.background)
+                    .drawWithContent { firstDraw.draw { drawContent() } }) {
+                    screen(owner, destination)
+                }
+            }
+        }
+        // Entry providers are cached by stack keys. Read changing UI state in the entry composition.
+        val currentRender = rememberUpdatedState(render)
+        val entries = navigation.state.entries { owner, destination ->
+            NavEntry<NavKey>(destination, contentKey = "${owner.name}:$destination", metadata = destination.motionMetadata(owner)) {
+                currentRender.value(owner, destination)
+            }
+        }
+        NavDisplay(
+            entries = entries,
+            onBack = navigation::pop,
+            transitionSpec = { sceneTransition(initialState, targetState, back = false) },
+            popTransitionSpec = { sceneTransition(initialState, targetState, back = true) },
+            predictivePopTransitionSpec = { sceneTransition(initialState, targetState, back = true, predictive = true) },
+        )
+    }
+}
 
 internal fun Destination.hasTabBar() = this != Destination.Glasses
 
@@ -78,17 +183,19 @@ internal fun Destination.sceneMotion(): SceneMotion = when {
     else -> SceneMotion.Detail
 }
 
-internal fun Destination.motionMetadata() = mapOf(MotionKey to sceneMotion())
+private const val TabKey = "bro.tab"
+internal fun Destination.motionMetadata(owner: FamilyScreen) = mapOf(MotionKey to sceneMotion(), TabKey to owner)
+private fun Scene<*>.owner() = entries.single().metadata.getValue(TabKey) as FamilyScreen
 
 private fun Scene<*>.motion() = entries.single().metadata.getValue(MotionKey) as SceneMotion
 
-internal fun transitionMotion(from: SceneMotion, to: SceneMotion, back: Boolean): SceneMotion =
-    if (back) from else to
+internal fun transitionMotion(from: SceneMotion, to: SceneMotion, back: Boolean, switchingTabs: Boolean = false): SceneMotion =
+    if (switchingTabs) SceneMotion.Tab else if (back) from else to
 
 internal fun sceneTransition(
     from: Scene<*>, to: Scene<*>, back: Boolean, predictive: Boolean = false,
 ): ContentTransform {
-    val motion = transitionMotion(from.motion(), to.motion(), back)
+    val motion = transitionMotion(from.motion(), to.motion(), back, from.owner() != to.owner())
     // Seek a continuous slide on system back, even between roots. A seekable fade
     // would leave a blank screen when the user holds the gesture halfway.
     if (motion == SceneMotion.Tab && !predictive) {
@@ -103,7 +210,7 @@ internal fun sceneTransition(
 }
 
 // Route arguments can contain account data. Only enum names go into system traces.
-private fun Destination.traceLabel() = when (this) {
+internal fun Destination.traceLabel() = when (this) {
     is Destination.Section -> screen.name
     is Destination.Detail -> screen.name
     else -> primarySection()?.name ?: "Other"
@@ -124,27 +231,6 @@ internal class FirstSceneDraw(destination: Destination) {
         Trace.beginSection("Bro.firstDraw.$label")
         try { content() } finally { Trace.endSection() }
     }
-}
-
-internal fun NavBackStack<NavKey>.pushOnce(destination: Destination) {
-    if (lastOrNull() == destination) return
-    Trace.beginSection("Bro.push." + destination.traceLabel())
-    try { add(destination) } finally { Trace.endSection() }
-}
-
-internal fun NavBackStack<NavKey>.openRoot(destination: Destination) {
-    val home = Destination.Section(FamilyScreen.Today)
-    val rootSize = if (destination == home) 1 else 2
-    if (size == rootSize && first() == home && last() == destination) return
-    Trace.beginSection("Bro.root." + destination.traceLabel())
-    try {
-        if (firstOrNull() != home) {
-            clear()
-            add(home)
-        }
-        while (size > 1) removeAt(lastIndex)
-        if (destination != home) add(destination)
-    } finally { Trace.endSection() }
 }
 
 internal data class NativeNavigationItem(val screen: FamilyScreen, val icon: Int, val scope: String? = null)
@@ -276,6 +362,34 @@ private fun profileInitials(identity: NativeIdentity?): String =
     (identity?.name?.takeIf { it.isNotBlank() } ?: identity?.login.orEmpty())
         .split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
 
+/** Animate entry on a layer; Material retains drag, accessibility and predictive dismissal. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NavigationSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable (close: () -> Unit) -> Unit) {
+    val density = LocalDensity.current
+    val sheet = remember(density) {
+        SheetState(
+            skipPartiallyExpanded = true,
+            initialValue = SheetValue.Expanded,
+            positionalThreshold = { with(density) { 56.dp.toPx() } },
+            velocityThreshold = { with(density) { 125.dp.toPx() } },
+        )
+    }
+    val offset = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val spec = tween<Float>(NavigationMotion.SheetMs, easing = motionEasing)
+    LaunchedEffect(offset) { offset.animateTo(0f, spec) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet,
+        modifier = modifier.graphicsLayer { translationY = offset.value * size.height }) {
+        content {
+            scope.launch {
+                offset.animateTo(1f, spec)
+                onDismiss()
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NativeProfileSheet(
@@ -290,11 +404,8 @@ internal fun NativeProfileSheet(
     onLogout: () -> Unit,
 ) {
     LaunchedEffect(plugins) { plugins.refresh() }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
     var leaving by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet,
-        modifier = Modifier.testTag("profile_sheet")) {
+    NavigationSheet(onDismiss, Modifier.testTag("profile_sheet")) { close ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
             Column {
@@ -315,9 +426,7 @@ internal fun NativeProfileSheet(
                         if (!leaving) {
                             leaving = true
                             tile.open()
-                            scope.launch {
-                                try { sheet.hide() } finally { onDismiss() }
-                            }
+                            close()
                         }
                     }, testTag = tile.tag)
                 }
@@ -364,3 +473,22 @@ internal fun NativeProfileSheet(
 }
 
 private data class ProfileTile(val title: String, val icon: Int, val tag: String, val open: () -> Unit)
+
+internal fun Destination.availableTo(scopes: List<String>): Boolean {
+    val section = primarySection() ?: when (this) {
+        is Destination.Section -> screen
+        is Destination.PersonalEntry, is Destination.PersonalHistory -> FamilyScreen.Personal
+        is Destination.ActivityEntry -> FamilyScreen.Activity
+        Destination.TimerNew, is Destination.Timer, is Destination.Reminder -> FamilyScreen.Timers
+        is Destination.Detail -> when (screen) {
+            FamilyDetail.PersonalSource, FamilyDetail.PersonalSourceRow -> FamilyScreen.Personal
+            FamilyDetail.ActivitySession -> FamilyScreen.Activity
+            FamilyDetail.PlacesDay -> FamilyScreen.Places
+            FamilyDetail.Challenge, FamilyDetail.SpaceChallenges -> return "challenges.read" in scopes
+            else -> null
+        }
+        else -> null
+    }
+    val required = (primaryNavigation + secondaryNavigation).firstOrNull { it.screen == section }?.scope
+    return required == null || required in scopes
+}

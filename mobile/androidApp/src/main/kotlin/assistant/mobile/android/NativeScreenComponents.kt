@@ -45,13 +45,25 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun localized(message: LocalizedString): String = LocalContext.current.localizedString(message)
 
-internal data class NativeChrome(
+@Composable
+internal fun OnTabReselected(scroll: suspend () -> Unit) {
+    val consume = LocalScreenChrome.current.consumeReselect
+    LaunchedEffect(consume != null) {
+        if (consume != null) {
+            scroll()
+            consume()
+        }
+    }
+}
+
+internal data class ScreenChrome(
+    val consumeReselect: (() -> Unit)? = null,
     val onBack: (() -> Unit)? = null,
     val leading: (@Composable () -> Unit)? = null,
     val actions: @Composable RowScope.() -> Unit = {},
 )
 
-internal val LocalNativeChrome = staticCompositionLocalOf { NativeChrome() }
+internal val LocalScreenChrome = staticCompositionLocalOf { ScreenChrome() }
 
 @Composable
 internal fun NativeToolbarIconButton(
@@ -66,11 +78,11 @@ internal fun NativeToolbarIconButton(
 @Composable
 internal fun NativeTopBar(
     title: String,
-    onBack: (() -> Unit)? = LocalNativeChrome.current.onBack,
+    onBack: (() -> Unit)? = LocalScreenChrome.current.onBack,
     includeSharedActions: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val chrome = LocalNativeChrome.current
+    val chrome = LocalScreenChrome.current
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
@@ -106,7 +118,7 @@ internal fun NativeTopBar(
 @Composable
 internal fun NativeTopBar(
     title: Int,
-    onBack: (() -> Unit)? = LocalNativeChrome.current.onBack,
+    onBack: (() -> Unit)? = LocalScreenChrome.current.onBack,
     includeSharedActions: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) = NativeTopBar(stringResource(title), onBack, includeSharedActions, actions)
@@ -116,7 +128,7 @@ internal fun ScreenColumn(
     tag: String,
     modifier: Modifier = Modifier,
     title: String? = null,
-    onBack: (() -> Unit)? = LocalNativeChrome.current.onBack,
+    onBack: (() -> Unit)? = LocalScreenChrome.current.onBack,
     includeSharedActions: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -137,7 +149,7 @@ internal fun ScreenColumn(
     tag: String,
     modifier: Modifier = Modifier,
     title: Int,
-    onBack: (() -> Unit)? = LocalNativeChrome.current.onBack,
+    onBack: (() -> Unit)? = LocalScreenChrome.current.onBack,
     includeSharedActions: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) = ScreenColumn(tag, modifier, stringResource(title), onBack, includeSharedActions, content)
@@ -151,7 +163,7 @@ internal fun RefreshableScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = LocalNativeChrome.current.onBack,
+    onBack: (() -> Unit)? = LocalScreenChrome.current.onBack,
     refreshTag: String? = null,
     includeSharedActions: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},

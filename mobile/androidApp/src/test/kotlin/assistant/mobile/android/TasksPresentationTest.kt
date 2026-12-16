@@ -25,6 +25,9 @@ class TasksPresentationTest {
     fun departingEditorKeepsItsDraftOnlyWithinTheReadableAccount() {
         val empty = TasksState(AccountNamespace("server", "https://example.org", "user"), canRead = true, canWrite = true)
         val editor = empty.copy(draft = TaskEditDraft(taskId = "sample"))
+        assertEquals(editor, editor.forEditor("sample"))
+        assertNull(editor.forEditor("other"))
+        assertNull(editor.forEditor(null))
         assertEquals(editor, departingTaskState(empty, editor))
         assertNull(departingTaskState(null, editor))
         val other = empty.copy(namespace = empty.namespace.copy(userId = "other"))

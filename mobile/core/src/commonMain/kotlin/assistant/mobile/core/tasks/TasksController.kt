@@ -140,6 +140,11 @@ class TasksController(
         if (selected(lease, id, generation)) restoreDiscussionDraft(lease, id, generation, discussionVersion)
     }
 
+    // Another tab may be holding this route while a different editor owns the controller.
+    fun closeEditor(taskId: String?) {
+        if (selectedTaskId == taskId) closeTask()
+    }
+
     fun closeTask() {
         val lease = sessions.lease()
         val closingId = selectedTaskId
@@ -371,7 +376,7 @@ class TasksController(
         }
     }
     private suspend fun restoreDiscussionDraft(lease: SessionLease, id: String, generation: Long, version: Long) {
-        val stored = drafts.read(lease, "tasks/discussion/$id") ?: return
+        val stored = draftLock.withLock { drafts.read(lease, "tasks/discussion/$id") } ?: return
         val text = taskObject(stored.json).getValue("text").jsonPrimitive.content
         if (selected(lease, id, generation) && discussionVersion == version) {
             discussionVersion = maxOf(discussionVersion, stored.revision)
@@ -653,7 +658,7 @@ class TasksController(
     }
     private suspend fun restoreDraft(lease: SessionLease, target: String, generation: Long, version: Long = draftVersion) {
         try {
-            val stored = drafts.read(lease, target) ?: return
+            val stored = draftLock.withLock { drafts.read(lease, target) } ?: return
             val draft = NativeJson.decodeFromString<TaskEditDraft>(stored.json.decodeToString())
             if (!owned(lease) || generation != selectionGeneration || version != draftVersion) return
             draftVersion = maxOf(draftVersion, stored.revision)

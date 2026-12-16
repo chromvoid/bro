@@ -95,6 +95,7 @@ internal fun TasksScreen(
     modifier: Modifier = Modifier,
     onListAccess: ((String) -> Unit)? = null,
 ) {
+    OnTabReselected { scroll.scrollToItem(0) }
     val observed by controller.state.collectAsStateWithLifecycle()
     val state = observed?.takeIf { it.namespace == lease.namespace }
     val scope = rememberCoroutineScope()
@@ -134,7 +135,7 @@ internal fun TasksScreen(
     CompositionLocalProvider(LocalTaskActionScope provides scope) {
     Column(modifier.fillMaxSize()) {
         NativeTopBar(stringResource(DesignR.string.tasks_title),
-            onBack = if (showSearch) ({ closeSearch() }) else LocalNativeChrome.current.onBack,
+            onBack = if (showSearch) ({ closeSearch() }) else LocalScreenChrome.current.onBack,
             actions = {
                 ActionIconButton(DesignR.drawable.lucide_search, stringResource(DesignR.string.tasks_search),
                     onClick = { if (showSearch) closeSearch() else searchOpen = true }, testTag = "tasks_search_toggle")

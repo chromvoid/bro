@@ -204,28 +204,38 @@ internal fun AssistantScreen(
             holdState.reset()
         }
     }
+    OnTabReselected {
+        if (state.anchorId != null || state.after != null) controller.latest()
+        list.scrollToItem(0)
+        controller.readerPosition(true)
+    }
     LaunchedEffect(dictationRequest, state.draftReady, owner) {
         val request = dictationRequest ?: return@LaunchedEffect
         if (!state.draftReady) return@LaunchedEffect
         owner.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         if (onDictationRequestHandled(request)) dictation.start()
     }
+    var messageOpened by rememberSaveable(lease.namespace, initialMessageId) { mutableStateOf(false) }
     DisposableEffect(controller, lease, owner, initialMessageId) {
+        fun activate() {
+            controller.activate(initialMessageId.takeUnless { messageOpened }, visibilityOwner)
+            messageOpened = true
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> controller.activate(initialMessageId, visibilityOwner)
+                Lifecycle.Event.ON_START -> activate()
                 Lifecycle.Event.ON_STOP -> controller.deactivate(visibilityOwner)
                 else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)
-        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate(initialMessageId, visibilityOwner)
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) activate()
         onDispose {
             owner.lifecycle.removeObserver(observer)
             controller.deactivate(visibilityOwner)
         }
     }
-    var anchoredNavigation by remember(lease.namespace) { mutableStateOf<Long?>(null) }
+    var anchoredNavigation by rememberSaveable(lease.namespace) { mutableStateOf<Long?>(null) }
     var revealedNavigation by remember(lease.namespace) { mutableStateOf<Long?>(null) }
     val messages = state.messages
     val messageIds = remember(messages) { messages.mapTo(mutableSetOf()) { it.id } }

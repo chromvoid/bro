@@ -136,6 +136,7 @@ internal fun TodayScreen(
         ) {
             Box(Modifier.fillMaxSize().padding(horizontal = Spacing.l)) {
                 val scroll = rememberScrollState()
+                OnTabReselected { scroll.scrollTo(0) }
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl).testTag("screen_Today"),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s)) content@{
                     if (state == null) {
