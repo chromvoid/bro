@@ -19,9 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -33,6 +35,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -103,7 +107,7 @@ internal fun TradingLineChart(
     if (points.isEmpty()) return
     var active by remember(points) { mutableStateOf<Int?>(null) }
     val shown = points[(active ?: points.lastIndex).coerceIn(points.indices)]
-    val primary = tradingColor(if (area) "chart-1" else "foreground")
+    val primary = tradingColor("chart-1")
     val border = tradingColor("border")
     val up = tradingColor("success")
     val down = tradingColor("destructive")
@@ -116,9 +120,12 @@ internal fun TradingLineChart(
     val high = prices.maxOrNull() ?: 1.0
     val difference = max(high - low, max(abs(high) * 0.02, 0.00000001))
     val nearLevels = levels.withIndex().filter { it.value.value > low - difference && it.value.value < high + difference }
-    val grid = if (area) chartTicks(low, high) else emptyList()
-    val bottom = grid.firstOrNull() ?: (minOf(low, nearLevels.minOfOrNull { it.value.value } ?: low) - difference * 0.08)
-    val top = grid.lastOrNull() ?: (maxOf(high, nearLevels.maxOfOrNull { it.value.value } ?: high) + difference * 0.08)
+    val grid = if (area) chartTicks(low, high) else chartTicks(
+        minOf(low, nearLevels.minOfOrNull { it.value.value } ?: low),
+        maxOf(high, nearLevels.maxOfOrNull { it.value.value } ?: high),
+    )
+    val bottom = grid.first()
+    val top = grid.last()
     val axisLabels = grid.map { textMeasurer.measure(format(it), axisStyle) }
     val first = points.first().at
     val last = points.last().at
@@ -137,25 +144,27 @@ internal fun TradingLineChart(
         append(" – ")
         append(format(high))
     }
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val chartHeight = if (area) 180.dp else with(LocalDensity.current) {
+        (windowHeight.toDp() - 600.dp).coerceIn(128.dp, 320.dp)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (active == null) "${TradingFormat.dateTime(java.time.Instant.ofEpochMilli(first).toString())} – ${TradingFormat.dateTime(java.time.Instant.ofEpochMilli(last).toString())}"
-            else TradingFormat.dateTime(java.time.Instant.ofEpochMilli(shown.at).toString()),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(format(shown.value), style = MaterialTheme.typography.titleMedium)
-            if (area && points.first().value != 0.0) {
-                val change = ((shown.value - points.first().value) / abs(points.first().value)) * 100
-                Text(TradingFormat.percent(change.toBigDecimal().toPlainString()),
-                    style = MaterialTheme.typography.bodyMedium, color = if (change >= 0) up else down)
+        if (area || active != null) {
+            Text(if (active == null) "${TradingFormat.dateTime(java.time.Instant.ofEpochMilli(first).toString())} – ${TradingFormat.dateTime(java.time.Instant.ofEpochMilli(last).toString())}"
+                else TradingFormat.dateTime(java.time.Instant.ofEpochMilli(shown.at).toString()),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(format(shown.value), style = MaterialTheme.typography.titleMedium)
+                if (area && points.first().value != 0.0) {
+                    val change = ((shown.value - points.first().value) / abs(points.first().value)) * 100
+                    Text(TradingFormat.percent(change.toBigDecimal().toPlainString()),
+                        style = MaterialTheme.typography.bodyMedium, color = if (change >= 0) up else down)
+                }
             }
+            shown.note?.takeIf { active != null }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            nearestTrades.forEach { Text(it.label, style = MaterialTheme.typography.bodySmall) }
         }
-        shown.note?.takeIf { active != null }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        nearestTrades.forEach { Text(it.label, style = MaterialTheme.typography.bodySmall) }
-        if (!area) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(format(top), style = MaterialTheme.typography.labelSmall)
-            Text(format(bottom), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
-        }
-        Canvas(Modifier.fillMaxWidth().height(if (area) 180.dp else 220.dp).testTag(tag)
+        Canvas(Modifier.fillMaxWidth().height(chartHeight).testTag(tag)
             .semantics {
                 contentDescription = accessibility
                 role = Role.Image
@@ -178,42 +187,38 @@ internal fun TradingLineChart(
             }.focusable().pointerInput(points, axisLabels) {
                 detectTapGestures { point ->
                     val inset = 12.dp.toPx()
-                    val gutter = if (area) max(inset, (axisLabels.maxOfOrNull { it.size.width } ?: 0).toFloat() + 6.dp.toPx()) else inset
+                    val gutter = max(inset, (axisLabels.maxOfOrNull { it.size.width } ?: 0).toFloat() + 6.dp.toPx())
                     val sought = first + (((point.x - gutter) / (size.width - gutter - inset)).coerceIn(0f, 1f) * span).toLong()
-                    active = points.indices.minByOrNull { abs(points[it].at - sought) }
+                    val nearest = points.indices.minByOrNull { abs(points[it].at - sought) }
+                    active = if (!area && nearest == active) null else nearest
                 }
             }) {
             val inset = 12.dp.toPx()
-            val gutter = if (area) max(inset, (axisLabels.maxOfOrNull { it.size.width } ?: 0).toFloat() + 6.dp.toPx()) else inset
+            val gutter = max(inset, (axisLabels.maxOfOrNull { it.size.width } ?: 0).toFloat() + 6.dp.toPx())
             fun x(at: Long) = if (first == last) (gutter + size.width - inset) / 2 else gutter + ((at - first).toDouble() / span).toFloat() * (size.width - gutter - inset)
             fun y(value: Double) = inset + ((top - value) / (top - bottom)).toFloat() * (size.height - 2 * inset)
-            if (area) grid.forEachIndexed { index, value ->
+            grid.forEachIndexed { index, value ->
                 val at = y(value)
                 drawLine(border, Offset(gutter, at), Offset(size.width - inset, at),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx())))
                 val measured = axisLabels[index]
                 drawText(measured, topLeft = Offset(gutter - measured.size.width - 6.dp.toPx(), at - measured.size.height / 2))
-            } else repeat(4) { index ->
-                val at = inset + (size.height - 2 * inset) * index / 3
-                drawLine(border, Offset(inset, at), Offset(size.width - inset, at),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx())))
             }
             val path = Path().apply {
                 points.forEachIndexed { index, point ->
                     if (index == 0) moveTo(x(point.at), y(point.value)) else lineTo(x(point.at), y(point.value))
                 }
             }
-            if (area) {
-                val fill = Path().apply {
-                    addPath(path)
-                    lineTo(x(last), size.height - inset)
-                    lineTo(x(first), size.height - inset)
-                    close()
-                }
-                drawPath(fill, primary.copy(alpha = 0.15f))
+            val fill = Path().apply {
+                addPath(path)
+                lineTo(x(last), size.height - inset)
+                lineTo(x(first), size.height - inset)
+                close()
             }
+            if (area) drawPath(fill, primary.copy(alpha = 0.15f))
+            else drawPath(fill, Brush.verticalGradient(listOf(primary.copy(alpha = 0.18f), primary.copy(alpha = 0f))))
             nearLevels.forEach { (index, level) ->
-                drawLine(levelColors[index], Offset(inset, y(level.value)), Offset(size.width - inset, y(level.value)),
+                drawLine(levelColors[index], Offset(gutter, y(level.value)), Offset(size.width - inset, y(level.value)),
                     strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
             }
             drawPath(path, primary, style = Stroke(width = 1.75.dp.toPx()))
@@ -241,12 +246,25 @@ internal fun TradingLineChart(
                 }
                 drawPath(mark, if (trade.sell) down else up)
             }
+            if (!area && active == null) {
+                drawCircle(primary, 3.dp.toPx(), Offset(x(last), y(points.last().value)))
+            }
             active?.let {
                 drawLine(border, Offset(x(shown.at), inset), Offset(x(shown.at), size.height - inset))
                 drawCircle(primary, 4.dp.toPx(), Offset(x(shown.at), y(shown.value)))
             }
         }
-        levels.forEachIndexed { index, level ->
+        if (!area) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(TradingFormat.date(java.time.Instant.ofEpochMilli(first).toString()), style = MaterialTheme.typography.labelSmall, color = muted)
+                Text(TradingFormat.date(java.time.Instant.ofEpochMilli(last).toString()), style = MaterialTheme.typography.labelSmall, color = muted)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                Text("▲ ${tradingText("legend_buy")}", style = MaterialTheme.typography.bodySmall, color = up)
+                Text("▼ ${tradingText("legend_sell")}", style = MaterialTheme.typography.bodySmall, color = down)
+            }
+        }
+        nearLevels.forEach { (index, level) ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Canvas(Modifier.height(16.dp).weight(0.1f)) {
                     drawLine(levelColors[index], Offset(0f, size.height / 2), Offset(size.width, size.height / 2),

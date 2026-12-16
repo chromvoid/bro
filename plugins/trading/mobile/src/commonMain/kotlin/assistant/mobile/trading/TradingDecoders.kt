@@ -36,7 +36,8 @@ fun decodePositionSummary(data: JsonElement): PositionSummary {
     val position = TradingJson.decodeFromJsonElement<PositionItem>(data)
     val detail = TradingJson.decodeFromJsonElement<PositionDetail>(data)
     return PositionSummary(
-        position, detail.unit, detail.lotMethod, detail.asOf, detail.openCost, detail.opening,
+        position, detail.unit, detail.lotMethod, detail.asOf, detail.openCost,
+        detail.cyclePnl, detail.cyclePnlPct, detail.opening,
         detail.awayQty, detail.shortQty, detail.unpricedEvents, detail.lots, detail.lotsTotal,
         detail.realizedByMonth, detail.freshness,
     )

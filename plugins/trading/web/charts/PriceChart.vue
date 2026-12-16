@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
-import { computed, ref, useTemplateRef } from 'vue'
-import { linear, nearestIndex, ticks, type Point } from './geometry'
+import { computed, ref, useId, useTemplateRef } from 'vue'
+import { linear, nearestIndex, paths, ticks, type Point } from './geometry'
 import { useAxisGutter } from './gutter'
 
 /**
@@ -33,7 +33,8 @@ const props = withDefaults(
   }>(),
   { height: 220 },
 )
-const PAD = { top: 12, right: 8, bottom: 16, left: 52 }
+const gradient = useId()
+const PAD = { top: 16, right: 8, bottom: 12, left: 52 }
 const svg = useTemplateRef<SVGSVGElement>('svg')
 const gutter = ref(PAD.left)
 // The dashed line carries the level's colour; its label names it in text colour, because chart
@@ -50,24 +51,23 @@ const layout = computed(() => {
   const prices = [...props.points.map((point) => point.y), ...props.trades.map((trade) => trade.y)]
   const [low, high] = [Math.min(...prices), Math.max(...prices)]
   // A level far off the prices (a break-even below zero) would flatten the line: it is left out.
+  const span = Math.max(high - low, Math.abs(high) * 0.02)
   const near = props.levels.filter(
-    (level) => level.value > low - (high - low) && level.value < high + (high - low),
+    (level) => level.value >= low - span && level.value <= high + span,
   )
   const values = [...prices, ...near.map((level) => level.value)]
-  const grid = ticks(Math.min(...values), Math.max(...values), 4)
+  const grid = ticks(Math.min(...values), Math.max(...values), props.height < 180 ? 3 : 4)
   const bottom = props.height - PAD.bottom
   const y = linear([grid[0]!, grid.at(-1)!], [bottom, PAD.top])
   const xs = props.points.map((point) => point.x)
   const x = linear([Math.min(...xs), Math.max(...xs)], [gutter.value, w - PAD.right])
   const placed = props.points.map((point) => ({ ...point, left: x(point.x), top: y(point.y) }))
-  const line = placed
-    .map((point, index) => `${index ? 'L' : 'M'}${point.left.toFixed(1)},${point.top.toFixed(1)}`)
-    .join(' ')
   return {
     w,
     bottom,
     placed,
-    line,
+    last: placed.at(-1)!,
+    ...paths(placed, bottom),
     step: grid.length > 1 ? grid[1]! - grid[0]! : 1,
     grid: grid.map((value) => ({ value, top: y(value) })),
     levels: near.map((level) => ({ ...level, top: y(level.value) })),
@@ -79,7 +79,6 @@ const active = ref<number | null>(null)
 const focused = computed(() =>
   active.value === null ? null : (layout.value?.placed[active.value] ?? null),
 )
-const shown = computed(() => props.points[active.value ?? props.points.length - 1] ?? null)
 /** The trades for screen readers, formatted once rather than on every move of the pointer. */
 const rows = computed(() =>
   props.trades.map((trade) => ({
@@ -124,20 +123,17 @@ useAxisGutter(gutter, svg, () =>
 <template>
   <figure ref="frame" class="min-w-0 space-y-1">
     <div
-      class="flex min-h-10 flex-wrap items-baseline justify-between gap-x-3 text-sm tabular-nums"
+      class="text-muted-foreground flex min-h-5 justify-between gap-2 text-xs tabular-nums"
       aria-hidden="true"
     >
-      <span v-if="shown" class="text-muted-foreground">
-        {{
-          active === null
-            ? `${formatX(points[0]!.x)} – ${formatX(points.at(-1)!.x)}`
-            : formatX(shown.x)
-        }}
-      </span>
-      <span v-if="shown" class="font-medium">{{ formatY(shown.y) }}</span>
-      <span class="text-muted-foreground w-full truncate text-xs">
-        {{ near.map((trade) => trade.text).join(' · ') || ' ' }}
-      </span>
+      <template v-if="focused">
+        <span>{{ formatX(focused.x) }}</span>
+        <span class="text-foreground font-semibold">{{ formatY(focused.y) }}</span>
+      </template>
+      <template v-else-if="points.length">
+        <span>{{ formatX(points[0]!.x) }}</span>
+        <span>{{ formatX(points.at(-1)!.x) }}</span>
+      </template>
     </div>
     <svg
       v-if="layout"
@@ -154,6 +150,13 @@ useAxisGutter(gutter, svg, () =>
       @keydown="key"
       @blur="active = null"
     >
+      <defs>
+        <linearGradient :id="gradient" x1="0" y1="0" x2="0" y2="1" class="text-chart-1">
+          <stop stop-color="currentColor" stop-opacity="0.18" />
+          <stop offset="1" stop-color="currentColor" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path :d="layout.area" :fill="`url(#${gradient})`" />
       <g v-for="tick in layout.grid" :key="tick.value">
         <line
           :x1="gutter"
@@ -199,7 +202,7 @@ useAxisGutter(gutter, svg, () =>
         stroke-width="1.75"
         stroke-linejoin="round"
         stroke-linecap="round"
-        class="stroke-foreground/70"
+        class="stroke-chart-1"
       />
       <path
         v-for="(trade, index) in layout.trades"
@@ -210,6 +213,13 @@ useAxisGutter(gutter, svg, () =>
             : `M${trade.left - 5},${trade.top - 11} l5,8 l5,-8 z`
         "
         :class="trade.side === 'buy' ? 'fill-success' : 'fill-destructive'"
+      />
+      <circle
+        v-if="!focused"
+        :cx="layout.last.left"
+        :cy="layout.last.top"
+        r="3"
+        class="fill-chart-1"
       />
       <template v-if="focused">
         <line
@@ -223,12 +233,15 @@ useAxisGutter(gutter, svg, () =>
           :cx="focused.left"
           :cy="focused.top"
           r="4"
-          class="fill-background stroke-foreground"
+          class="fill-background stroke-chart-1"
           stroke-width="2"
         />
       </template>
     </svg>
     <svg v-else width="100%" :height="height" aria-hidden="true" />
+    <p v-if="near.length" class="text-muted-foreground text-center text-xs tabular-nums">
+      {{ near.map((trade) => trade.text).join(' · ') }}
+    </p>
     <!-- A block box clips its overflow; a table keeps its content width, so the hidden rows
          of a wide chart widened the page on a phone. -->
     <div class="sr-only">

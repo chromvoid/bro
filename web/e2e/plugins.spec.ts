@@ -46,6 +46,7 @@ test('the trading module shows the portfolio and moves between its screens', asy
   // The coin's price with its trades, and its realized result by month.
   await expect(page.getByRole('img', { name: 'Цена и сделки' })).toBeVisible()
   await expect(page.getByTestId('price-chart')).toContainText('безубыток')
+  await page.getByRole('button', { name: 'Итоги', exact: true }).click()
   await expect(page.getByRole('img', { name: 'Реализовано по месяцам' })).toBeVisible()
   await page.getByRole('button', { name: 'Результат', exact: true }).first().click()
   await expect(page.getByTestId('months')).toBeVisible()
@@ -103,7 +104,7 @@ test('the owner marks the core of a position', async ({ page }) => {
   const trading = await fakeTrading(page)
   await page.goto(`${screen('position')}?coin=LTC`)
   const core = page.getByTestId('core')
-  await core.locator('summary').click()
+  await page.getByRole('button', { name: 'Основа', exact: true }).click()
   await expect(core).toContainText('Основа не отмечена')
   await core.getByRole('button', { name: 'Отметить основу' }).click()
   await core.getByLabel('Сколько LTC в основе').fill('1500')

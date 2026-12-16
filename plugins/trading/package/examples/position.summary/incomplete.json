@@ -28,6 +28,8 @@
   },
   "avg_entry": null,
   "break_even": null,
+  "cycle_pnl": null,
+  "cycle_pnl_pct": null,
   "cycle_started_at": null,
   "realized_in_cycle": null,
   "mark": "100",

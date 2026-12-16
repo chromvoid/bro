@@ -167,6 +167,21 @@
     <string name="trading_core_lot">"%1$s по %2$s · основа"</string>
     <string name="trading_realized_cycle" formatted="false">"Реализовано в текущем цикле"</string>
     <string name="trading_break_even" formatted="false">"Цена безубыточности"</string>
+    <string name="trading_cycle_pnl" formatted="false">"Нереализованный PnL"</string>
+    <string name="trading_cycle_pnl_hint" formatted="false">"Разницу между рыночной ценой и ценой безубыточности умножаем на объём позиции. Продажи уже учтены. Процент показываем при положительной цене безубыточности."</string>
+    <string name="trading_position_volume" formatted="false">"Объём позиции"</string>
+    <string name="trading_position_closed" formatted="false">"Позиция закрыта"</string>
+    <string name="trading_coin_actions">"Операции с %1$s"</string>
+    <string name="trading_range_day" formatted="false">"24 ч"</string>
+    <string name="trading_range_week" formatted="false">"7 д"</string>
+    <string name="trading_range_month" formatted="false">"30 д"</string>
+    <string name="trading_range_quarter" formatted="false">"90 д"</string>
+    <string name="trading_range_year" formatted="false">"1 г"</string>
+    <string name="trading_range_all" formatted="false">"Всё"</string>
+    <string name="trading_position_chart" formatted="false">"График"</string>
+    <string name="trading_position_results" formatted="false">"Итоги"</string>
+    <string name="trading_position_calculation" formatted="false">"Расчёт"</string>
+    <string name="trading_position_core" formatted="false">"Основа"</string>
     <string name="trading_break_even_since">"За цикл с %1$s вычитаем выручку от продаж из вложений и делим разницу на оставшееся количество монет."</string>
     <string name="trading_break_even_done" formatted="false">"в плюсе при любой цене"</string>
     <string name="trading_mark_price" formatted="false">"Рыночная цена"</string>

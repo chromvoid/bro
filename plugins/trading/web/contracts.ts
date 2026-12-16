@@ -348,6 +348,8 @@ export const PositionSummary = PositionItem.extend({
   lot_method: z.string().default('lifo'),
   as_of: maybe,
   open_cost: maybe,
+  cycle_pnl: maybe,
+  cycle_pnl_pct: maybe,
   recent_results: z
     .array(z.looseObject({ time: text, kind: z.enum(['realized', 'income']), amount }))
     .default([]),
