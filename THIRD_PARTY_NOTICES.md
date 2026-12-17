@@ -184,7 +184,7 @@ independent field cross-check are retained in [shell/docs/even-g2.md](shell/docs
 ## Native mobile clients
 
 Android navigation uses Lucide geometry from the locked `@lucide/vue` 1.48.0 package,
-stored in `mobile/assets/lucide.json` and converted to VectorDrawable by `mobile/assets/icons.mjs`. Lucide's ISC
+stored in `mobile/assets/lucide.json` and converted to Compose ImageVector and Android VectorDrawable by `mobile/assets/icons.mjs`. Lucide's ISC
 license and the retained Feather MIT notice ship in the APK at `licenses/Lucide-LICENSE.txt`.
 
 Android typography uses Inter **4.1** by Rasmus Andersson, under the **SIL Open Font

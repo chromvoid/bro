@@ -1,6 +1,7 @@
 package assistant.mobile.core.today
 
 import assistant.mobile.core.NativeJson
+import assistant.mobile.core.fullTodayDayLabel
 import assistant.mobile.core.tasks.decodeTaskPage
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -14,6 +15,10 @@ class TodayReducersTest {
         val boundary = Instant.parse("2026-10-15T21:00:00Z").toEpochMilliseconds()
         assertEquals("2026-10-15", todayIn("Europe/Moscow", boundary - 1))
         assertEquals("2026-10-16", todayIn("Europe/Moscow", boundary))
+        assertEquals("2026-10-16", todayInstantDay("2026-10-15T21:00:00Z", "Europe/Moscow"))
+        assertEquals("пятница, 16 октября", fullTodayDayLabel("2026-10-16"))
+        assertEquals("Вчера", todayDayLabel("2026-12-31", "2027-01-01"))
+        assertEquals("5 октября 2025 г.", todayDayLabel("2025-10-05", "2026-10-16"))
         assertEquals("2026-10-15", todayIn("UTC", boundary))
         assertEquals("2026-10-15", todayIn("America/Los_Angeles", boundary))
         assertEquals("2026-11-01", todayIn("America/New_York",

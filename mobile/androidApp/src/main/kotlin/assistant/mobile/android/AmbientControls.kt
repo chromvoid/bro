@@ -23,14 +23,15 @@ import assistant.mobile.android.ambient.AmbientMessages
 import assistant.mobile.android.ambient.AmbientState
 import assistant.mobile.core.GeneratedStrings
 import assistant.mobile.design.ui.AppCardSurface
-import assistant.mobile.design.R as DesignR
+import assistant.mobile.design.Lucide
+import assistant.mobile.ui.TodayCardHeader
 import assistant.mobile.design.ui.Spacing
 
 /** Playback and outstanding transfers from earlier installations only. */
 @Composable
 internal fun TodayRecordingsCard(state: AmbientState, onClearQueue: () -> Unit, onRecordings: () -> Unit) {
     AppCardSurface(modifier = Modifier.fillMaxWidth()) {
-        TodayCardHeader(localized(GeneratedStrings.Recordings.title), DesignR.drawable.lucide_archive,
+        TodayCardHeader(localized(GeneratedStrings.Recordings.title), Lucide.archive,
             onRecordings, Modifier.testTag("today_recordings"))
         if (state.queuedBatches > 0) {
             Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {

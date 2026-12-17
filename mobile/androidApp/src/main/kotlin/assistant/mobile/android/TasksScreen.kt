@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import assistant.mobile.core.GeneratedStrings
 import assistant.mobile.core.SessionLease
 import assistant.mobile.core.photos.PrivateConversationImages
+import assistant.mobile.core.tasks.taskStateLabel
 import assistant.mobile.core.tasks.*
 import assistant.mobile.design.R as DesignR
 import assistant.mobile.design.ui.ActionIconButton
@@ -476,10 +477,3 @@ internal fun taskSortLabel(sort: TaskSort): Int = when (sort) {
     TaskSort.Created -> DesignR.string.tasks_sorts_created
     TaskSort.Manual -> DesignR.string.tasks_sorts_manual
 }
-@Composable
-internal fun taskStateLabel(state: TaskState): String = stringResource(when (state) {
-    TaskState.Todo -> DesignR.string.tasks_states_todo
-    TaskState.InProgress -> DesignR.string.tasks_states_in_progress
-    TaskState.Waiting -> DesignR.string.tasks_states_waiting
-    TaskState.Done -> DesignR.string.tasks_states_done
-})

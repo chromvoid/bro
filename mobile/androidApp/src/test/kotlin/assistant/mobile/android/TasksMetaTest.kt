@@ -1,5 +1,10 @@
 package assistant.mobile.android
 
+import assistant.mobile.core.tasks.TaskMetaPart
+import assistant.mobile.core.tasks.TaskMetaTone
+import assistant.mobile.core.tasks.taskMeta
+import assistant.mobile.core.tasks.taskMetaDates
+import assistant.mobile.core.tasks.taskMetaDayLabel
 import assistant.mobile.core.tasks.Task
 import assistant.mobile.core.tasks.TaskList
 import assistant.mobile.core.tasks.TaskParent
@@ -38,8 +43,8 @@ class TasksMetaTest {
     fun datesUseWarningForPastPlanAndDeadlinesUpToThreeDaysAway() {
         val scheduled = task.copy(plannedOn = "2026-10-21", dueOn = "2026-10-25")
         val parts = dates(scheduled)
-        assertEquals(parts.take(1), taskMetaDates(scheduled, today, ::text, showDeadline = false))
-        assertEquals(listOf("Planned: Yesterday", "Due: 25 окт."), parts.map { it.text })
+        assertEquals(parts.take(1), taskMetaDates(scheduled, today, showDeadline = false))
+        assertEquals(listOf("План: Вчера", "Срок: 25 окт."), parts.map { it.text })
         assertTrue(parts.all { it.tone == TaskMetaTone.Warning && it.calendar })
         assertEquals(TaskMetaTone.Warning, dates(task.copy(dueOn = today)).single().tone)
         val future = dates(task.copy(plannedOn = today, dueOn = "2026-10-26"))
@@ -51,7 +56,7 @@ class TasksMetaTest {
         for (overdueTask in listOf(task.copy(dueOn = "2026-10-21"), task.copy(dueOn = today, overdue = true))) {
             val part = dates(overdueTask).single()
             assertEquals(TaskMetaTone.Destructive, part.tone)
-            assertTrue(part.text.startsWith("Overdue: "))
+            assertTrue(part.text.startsWith("Просрочено: "))
             assertFalse(part.calendar)
         }
     }
@@ -63,18 +68,18 @@ class TasksMetaTest {
 
     @Test
     fun dayLabelsUseRelativeNamesAndYearOnlyOutsideCurrentYear() {
-        assertEquals("Today", day(today))
-        assertEquals("Yesterday", day("2026-10-21"))
-        assertEquals("Tomorrow", day("2026-10-23"))
+        assertEquals("Сегодня", day(today))
+        assertEquals("Вчера", day("2026-10-21"))
+        assertEquals("Завтра", day("2026-10-23"))
         assertEquals("6 окт.", day("2026-10-06"))
         assertEquals("6 окт. 2025", day("2025-10-06"))
-        assertEquals("Tomorrow", taskMetaDayLabel("2027-01-01", "2026-12-31", ::text))
+        assertEquals("Завтра", taskMetaDayLabel("2027-01-01", "2026-12-31"))
     }
 
     @Test
     fun placesAppearOnlyInMixedViewsAndPersonalListsUseChipName() {
         assertEquals(listOf("Family"), meta(task).map { it.text })
-        assertEquals(listOf("Personal"), meta(task.copy(listId = "personal")).map { it.text })
+        assertEquals(listOf("Личные"), meta(task.copy(listId = "personal")).map { it.text })
         assertEquals(emptyList<TaskMetaPart>(), meta(task, TaskSelection(listId = "family")))
         assertEquals(emptyList<TaskMetaPart>(), meta(task, TaskSelection(scope = TaskScope.Personal)))
         assertEquals(listOf("Family"), meta(task, TaskSelection(scope = TaskScope.Assigned)).map { it.text })
@@ -86,34 +91,16 @@ class TasksMetaTest {
             parent = TaskParent("parent", "Trip", TaskState.Todo, null), plannedOn = today, dueOn = "2026-10-24")
         val progress = task.copy(checklist = listOf(TaskStep("a", "First", true), TaskStep("b", "Next", false)),
             subtasks = TaskSubtaskCount(3, 2))
-        assertEquals(listOf("Family", "Checklist 1/2", "Subtasks 2/3"), meta(progress).map { it.text })
+        assertEquals(listOf("Family", "Чек-лист 1/2", "Подзадачи 2/3"), meta(progress).map { it.text })
         assertEquals(listOf("Family"), meta(task.copy(subtasks = TaskSubtaskCount(0, 0))).map { it.text })
-        assertEquals(listOf("In progress", "Family", "Parent: Trip", "Important", "Planned: Today", "Due: 24 окт."),
+        assertEquals(listOf("В работе", "Family", "Родительская задача: Trip", "Высокий", "План: Сегодня", "Срок: 24 окт."),
             meta(detailed).map { it.text })
-        assertEquals(listOf("Waiting", "Family", "Subtask"), meta(task.copy(state = TaskState.Waiting, parentId = "parent")).map { it.text })
+        assertEquals(listOf("Ожидание", "Family", "Подзадача"), meta(task.copy(state = TaskState.Waiting, parentId = "parent")).map { it.text })
         assertEquals(listOf("Family"), meta(task.copy(state = TaskState.Todo, assignedTo = "owner")).map { it.text })
     }
 
-    private fun dates(value: Task) = taskMetaDates(value, today, ::text)
-    private fun day(value: String) = taskMetaDayLabel(value, today, ::text)
+    private fun dates(value: Task) = taskMetaDates(value, today)
+    private fun day(value: String) = taskMetaDayLabel(value, today)
     private fun meta(value: Task, selection: TaskSelection = TaskSelection()) =
-        taskMeta(value, today, selection, listOf(family, personal), ::text)
-
-    private fun text(id: Int, argument: String?): String = when (id) {
-        DesignR.string.day_today -> "Today"
-        DesignR.string.day_yesterday -> "Yesterday"
-        DesignR.string.day_tomorrow -> "Tomorrow"
-        DesignR.string.tasks_states_in_progress -> "In progress"
-        DesignR.string.tasks_states_waiting -> "Waiting"
-        DesignR.string.tasks_places_personal -> "Personal"
-        DesignR.string.tasks_parent -> "Parent: $argument"
-        DesignR.string.tasks_checklist -> "Checklist"
-        DesignR.string.tasks_subtasks -> "Subtasks"
-        DesignR.string.tasks_subtask -> "Subtask"
-        DesignR.string.tasks_priorities_1 -> "Important"
-        DesignR.string.tasks_planned -> "Planned: $argument"
-        DesignR.string.tasks_due -> "Due: $argument"
-        DesignR.string.tasks_overdue -> "Overdue: $argument"
-        else -> error("Unexpected task metadata string: $id")
-    }
+        taskMeta(value, today, selection, listOf(family, personal))
 }

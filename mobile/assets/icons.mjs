@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Generate Android VectorDrawables from shared Lucide paths. */
+/** Generate Compose vectors and Android VectorDrawables from shared Lucide paths. */
 import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,6 +37,43 @@ ${paths.join('\n')}
 `
 }
 
+function composeIcons(icons, version) {
+  const properties = icons.map(([name, paths]) => {
+    const property = name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())
+    const data = paths.map((path) => '            ' + JSON.stringify(path) + ',').join('\n')
+    return `    val ${property}: ImageVector by lazy {
+        icon("${name}",
+${data}
+        )
+    }`
+  })
+  return `// Generated from @lucide/vue ${version} by ${command}; do not edit.
+// Lucide ISC and Feather MIT notices: androidApp/src/main/assets/licenses/Lucide-LICENSE.txt
+package assistant.mobile.design
+
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+object Lucide {
+    private fun icon(name: String, vararg paths: String): ImageVector {
+        val builder = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        val ink = SolidColor(GeneratedColors.light.getValue("foreground"))
+        for (path in paths) builder.addPath(
+            pathData = addPathNodes(path), stroke = ink, strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+        )
+        return builder.build()
+    }
+
+${properties.join('\n\n')}
+}
+`
+}
+
 async function readExisting(path) {
   try {
     return await readFile(path, 'utf8')
@@ -56,6 +93,8 @@ async function main() {
     const filename = `lucide_${name.replaceAll('-', '_')}.xml`
     outputs.set(resolve(drawableDirectory, filename), drawable(name, paths, catalog.version))
   }
+  const compose = resolve(root, 'mobile/design/src/commonMain/kotlin/assistant/mobile/design/Lucide.kt')
+  outputs.set(compose, composeIcons(icons, catalog.version))
   const stale = []
   for (const [path, expected] of outputs) {
     if ((await readExisting(path)) === expected) continue
@@ -75,10 +114,10 @@ async function main() {
   }
   if (values.check && stale.length > 0) {
     const paths = stale.map((path) => relative(root, path)).join('\n')
-    throw new Error(`Stale Android icons; run ${command}:\n${paths}`)
+    throw new Error(`Stale mobile icons; run ${command}:\n${paths}`)
   }
   console.log(
-    `Android icons ${values.check ? 'check passed' : 'generated'}: ` +
+    `mobile icons ${values.check ? 'check passed' : 'generated'}: ` +
       `${icons.length} icons, ${stale.length} ${values.check ? 'stale' : 'updated'} outputs`,
   )
 }

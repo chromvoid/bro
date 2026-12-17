@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,6 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import assistant.mobile.core.photos.PrivateConversationImages
+import assistant.mobile.core.tasks.TaskMetaPart
+import assistant.mobile.core.tasks.TaskMetaTone
+import assistant.mobile.core.tasks.taskMeta
+import assistant.mobile.core.tasks.taskMetaDayLabel
 import assistant.mobile.core.tasks.Task
 import assistant.mobile.core.tasks.TaskDiscussionCount
 import assistant.mobile.core.tasks.TaskState
@@ -73,15 +76,11 @@ internal fun TaskRow(
     canNavigate: Boolean = true,
     images: PrivateConversationImages? = null,
 ) {
-    val resources = LocalContext.current.resources
     val referenceDay = today ?: (if (board) state.board.data?.today else state.page.data?.today)
         ?: state.children.data?.today ?: LocalDate.now().toString()
     val done = task.state == TaskState.Done
     val dateAction = onDeadline?.takeIf { state.canWrite && !done && task.deletedAt == null }
-    val text: (Int, String?) -> String = { id, argument ->
-        if (argument == null) resources.getString(id) else resources.getString(id, argument)
-    }
-    val parts = taskMeta(task, referenceDay, state.selection, state.lists.data.orEmpty(), text,
+    val parts = taskMeta(task, referenceDay, state.selection, state.lists.data.orEmpty(),
         showDeadline = dateAction == null)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -127,7 +126,7 @@ internal fun TaskRow(
         }
         if (dateAction != null) {
             val due = task.dueOn
-            val caption = due?.let { taskMetaDayLabel(it, referenceDay, text) }
+            val caption = due?.let { taskMetaDayLabel(it, referenceDay) }
             val overdue = due != null && (task.overdue || due < referenceDay)
             val label = if (caption == null) stringResource(DesignR.string.tasks_due_on)
                 else stringResource(if (overdue) DesignR.string.tasks_overdue else DesignR.string.tasks_due, caption)

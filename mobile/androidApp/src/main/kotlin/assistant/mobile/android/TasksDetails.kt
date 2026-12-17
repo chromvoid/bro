@@ -58,7 +58,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +82,8 @@ import assistant.mobile.core.SessionLease
 import assistant.mobile.core.photos.ImageAcquisition
 import assistant.mobile.core.photos.PhotoNormalizer
 import assistant.mobile.core.photos.PrivateConversationImages
+import assistant.mobile.core.tasks.taskMetaDayLabel
+import assistant.mobile.core.tasks.taskStateLabel
 import assistant.mobile.core.tasks.*
 import assistant.mobile.core.timers.TimersController
 import assistant.mobile.design.R as DesignR
@@ -632,11 +633,10 @@ internal fun TaskOptionPicker(label: String, value: String, choices: List<Pair<S
 private fun TaskDateField(label: Int, value: String, today: String?, enabled: Boolean, tag: String, onChange: (String) -> Unit) {
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     val caption = stringResource(label)
-    val resources = LocalContext.current.resources
     val day = when {
         value.isBlank() -> caption
         today == null -> taskDayLabel(value)
-        else -> taskMetaDayLabel(value, today) { id, _ -> resources.getString(id) }
+        else -> taskMetaDayLabel(value, today)
     }
     val ink = when {
         label == DesignR.string.tasks_due_on && today != null && value.isNotBlank() && value < today -> MaterialTheme.colorScheme.error

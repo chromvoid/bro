@@ -2,8 +2,10 @@ package assistant.mobile.core.today
 
 import assistant.mobile.core.AccountNamespace
 import assistant.mobile.core.LocalizedString
+import assistant.mobile.core.relativeDayLabel
 import assistant.mobile.core.tasks.Task
 import assistant.mobile.core.tasks.TaskPage
+import kotlin.time.Instant
 
 /** Each source retains its own last successful response when a later read fails. */
 data class TodayQuery<T>(
@@ -103,3 +105,9 @@ fun formatTodayAmount(value: String?, fraction: Int = 1, locale: String = "ru"):
     val sign = if (negative && rounded.any { it != '0' }) "-" else ""
     return sign + grouped + (if (tail.isEmpty()) "" else (if (russian) "," else ".") + tail)
 }
+
+fun todayDayLabel(day: String, today: String): String =
+    runCatching { relativeDayLabel(day, today, short = false) }.getOrDefault(day)
+
+fun todayInstantDay(at: String, timezone: String): String? =
+    runCatching { todayIn(timezone, Instant.parse(at).toEpochMilliseconds()) }.getOrNull()
