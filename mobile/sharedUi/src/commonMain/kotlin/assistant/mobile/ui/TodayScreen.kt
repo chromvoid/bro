@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -48,10 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -141,17 +138,11 @@ fun TodayScreen(
         ) {
             Box(Modifier.fillMaxSize().padding(horizontal = Spacing.l)) {
                 val scroll = rememberScrollState()
-                LaunchedEffect(consumeReselect != null) {
-                    if (consumeReselect != null) {
-                        scroll.scrollTo(0)
-                        consumeReselect()
-                    }
-                }
+                OnTabReselected(consumeReselect) { scroll.scrollTo(0) }
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl).testTag("screen_Today"),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s)) content@{
                     if (state == null) {
-                        Text(GeneratedStrings.State.loading.text, Modifier.testTag("today_loading")
-                            .semantics { liveRegion = LiveRegionMode.Polite })
+                        StatusMessage(GeneratedStrings.State.loading, "today_loading")
                         return@content
                     }
                     val retry: (TodayCard) -> Unit = { card -> scope.launch { controller.refreshCard(card) } }

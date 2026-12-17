@@ -183,6 +183,14 @@ data class FoodState(
 fun foodToday(timezone: String, nowMillis: Long): String =
     Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(TimeZone.of(timezone)).date.toString()
 
+fun validFoodDate(day: String): Boolean =
+    runCatching { LocalDate.parse(day).toString() == day }.getOrDefault(false)
+
+fun foodTime(at: String, timezone: String): String? = runCatching {
+    val time = Instant.parse(at).toLocalDateTime(TimeZone.of(timezone)).time
+    time.hour.toString().padStart(2, '0') + ":" + time.minute.toString().padStart(2, '0')
+}.getOrNull()
+
 fun shiftFoodDay(day: String, amount: Int): String = LocalDate.parse(day).plus(DatePeriod(days = amount)).toString()
 fun foodWeekStart(day: String): String {
     val value = LocalDate.parse(day)

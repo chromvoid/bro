@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,9 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,15 +41,8 @@ import kotlinx.coroutines.delay
 internal fun localized(message: LocalizedString): String = message.text
 
 @Composable
-internal fun OnTabReselected(scroll: suspend () -> Unit) {
-    val consume = LocalScreenChrome.current.consumeReselect
-    LaunchedEffect(consume != null) {
-        if (consume != null) {
-            scroll()
-            consume()
-        }
-    }
-}
+internal fun OnTabReselected(scroll: suspend () -> Unit) =
+    assistant.mobile.ui.OnTabReselected(LocalScreenChrome.current.consumeReselect, scroll)
 
 internal data class ScreenChrome(
     val consumeReselect: (() -> Unit)? = null,
@@ -195,24 +185,15 @@ internal fun ScreenTitle(title: String) {
 }
 
 @Composable
-internal fun ErrorMessage(message: LocalizedString, tag: String = "auth_error") {
-    Text(localized(message), color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Assertive })
-}
+internal fun ErrorMessage(message: LocalizedString, tag: String = "auth_error") =
+    assistant.mobile.ui.ErrorMessage(message, tag)
 
 @Composable
-internal fun StatusMessage(message: LocalizedString, tag: String = "status_message") {
-    Text(localized(message), modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite })
-}
+internal fun StatusMessage(message: LocalizedString, tag: String = "status_message") =
+    assistant.mobile.ui.StatusMessage(message, tag)
 
 @Composable
-internal fun UnavailableCard() {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(DesignR.string.state_no_access_title),
-            modifier = Modifier.padding(20.dp).testTag("placeholder_text"),
-            style = MaterialTheme.typography.bodyLarge)
-    }
-}
+internal fun UnavailableCard() = assistant.mobile.ui.UnavailableCard()
 
 /** Retry-After blocks the action until the server's absolute deadline has passed. */
 @Composable
