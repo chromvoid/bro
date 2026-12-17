@@ -360,12 +360,15 @@ internal fun PersonalProfileScreen(controller: PersonalController, lease: Sessio
 }
 
 @Composable
-internal fun PersonalGoalsScreen(controller: PersonalController, lease: SessionLease, modifier: Modifier = Modifier) {
+internal fun PersonalGoalsScreen(controller: PersonalController, lease: SessionLease, modifier: Modifier = Modifier, onProfile: () -> Unit) {
     val observed by controller.state.collectAsStateWithLifecycle()
     val state = observed?.takeIf { it.namespace == lease.namespace }
     PersonalActivation(controller, lease)
     val scope = rememberCoroutineScope()
-    ScreenColumn("screen_PersonalGoals", modifier, title = stringResource(DesignR.string.sources_goals)) {
+    ScreenColumn("screen_PersonalGoals", modifier, title = stringResource(DesignR.string.widgets_goals)) {
+        if (state?.canRead == true) OutlinedButton(onClick = onProfile, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(DesignR.string.personal_profile))
+        }
         if (state == null) Text(stringResource(DesignR.string.state_loading))
         state?.let { current ->
             PersonalQueryStatus(current.overview) { scope.launch { controller.refresh() } }

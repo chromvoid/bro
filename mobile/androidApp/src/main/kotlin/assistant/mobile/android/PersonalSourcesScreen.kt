@@ -72,6 +72,7 @@ internal fun PersonalSourcesScreen(
     onOpenSource: (String) -> Unit,
     onOpenHistory: (String, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    deviceConnections: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     PersonalSourcesActivation(controller, lease)
     val observed by controller.state.collectAsStateWithLifecycle()
@@ -79,7 +80,7 @@ internal fun PersonalSourcesScreen(
     val scope = rememberCoroutineScope()
     var connecting by remember(lease.namespace) { mutableStateOf(false) }
     var disabledOpen by remember(lease.namespace) { mutableStateOf(false) }
-    ScreenColumn("screen_PersonalSources", modifier, title = localized(GeneratedStrings.Sources.title)) {
+    ScreenColumn("screen_PersonalSources", modifier, title = localized(GeneratedStrings.Widgets.sources)) {
         if (state == null) Text(localized(GeneratedStrings.State.loading))
         state?.let { current ->
             if (!current.canRead) UnavailableCard()
@@ -130,11 +131,12 @@ internal fun PersonalSourcesScreen(
             }
         }
     }
-    if (connecting) PersonalSheet(localized(GeneratedStrings.Sources.connectTitle), "personal_source_connect_options", { connecting = false }) {
+    if (connecting && state?.canWrite == true) PersonalSheet(localized(GeneratedStrings.Sources.connectTitle), "personal_source_connect_options", { connecting = false }) {
         OutlinedButton(onClick = { connecting = false; onOpenSource("ddx") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("personal_source_connect_ddx")) {
             Text(localized(GeneratedStrings.Sources.Device.ddx))
         }
+        deviceConnections { connecting = false }
     }
     state?.let { PersonalSourcePolicySheet(it, controller, onOpenHistory) }
 }
@@ -449,6 +451,10 @@ private fun PersonalSourceLine(source: PersonalSourceEntry, state: PersonalSourc
         .testTag("personal_source_${source.id}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(personalSourceName(source) + if (source.device.kind in setOf("ring", "whoop")) " · " + source.name else "", style = MaterialTheme.typography.titleSmall)
         Text(personalSourceStatus(source, state), style = MaterialTheme.typography.bodySmall)
+        val metrics = PERSONAL_SOURCE_ROWS.filter { row -> row.metrics.any { it in source.metricKeys } }
+            .map { personalSourceRowLabel(it.key) }
+        if (metrics.isNotEmpty()) Text(metrics.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

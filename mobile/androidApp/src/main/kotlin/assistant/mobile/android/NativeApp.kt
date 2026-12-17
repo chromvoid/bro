@@ -113,6 +113,7 @@ import assistant.mobile.ui.FamilyDetail
 import assistant.mobile.ui.FamilyScreen
 import assistant.mobile.ui.NavigationController
 import assistant.mobile.ui.PushistikLaunch
+import assistant.mobile.android.whoop.WhoopCard
 import assistant.mobile.ui.HealthScreen
 import assistant.mobile.ui.availableTo
 import assistant.mobile.ui.children
@@ -661,10 +662,22 @@ private fun AppShell(
                     FamilyScreen.LocationSettings -> LocationSettingsScreen(location, lease,
                         timezone = identity?.timezone ?: "UTC")
                     FamilyScreen.Profile -> PersonalProfileScreen(personal, lease)
-                    FamilyScreen.Goals -> PersonalGoalsScreen(personal, lease)
+                    FamilyScreen.Goals -> PersonalGoalsScreen(personal, lease, onProfile = { navigate(FamilyScreen.Profile) })
                     FamilyScreen.PersonalHistory -> PersonalHistoryScreen(personalHistory, lease, onBack = goBack,
                         bodyPresentation = bodyPresentation, bodyAssets = bodyAssets, onOpenProfile = { navigate(FamilyScreen.Profile) })
-                    FamilyScreen.Sources -> PersonalSourcesScreen(personalSources, lease, openPersonalSource, openSourceHistory)
+                    FamilyScreen.Sources -> PersonalSourcesScreen(personalSources, lease, openPersonalSource, openSourceHistory) { close ->
+                        val timezone = identity?.timezone ?: "UTC"
+                        if ("personal.write" in identity?.scopes.orEmpty()) {
+                            whoop?.let { WhoopCard(it, timezone, accountUser = lease.namespace.userId) }
+                            writableRing?.let { device ->
+                                RingScreenLifecycle(device, true)
+                                RingCard(device, timezone, ringCollectors, lease) { metric ->
+                                    close()
+                                    openSourceHistory(metric, 7)
+                                }
+                            }
+                        }
+                    }
                     FamilyScreen.Circle, FamilyScreen.Spaces -> CircleScreen(circle, lease,
                         onFriends = { navigate(FamilyScreen.Friends) }, onSpace = openSpace, onChannel = openChannel,
                         onShared = { navigate(FamilyScreen.Shared) })
