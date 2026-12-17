@@ -48,8 +48,8 @@ class TodayController(
     val health = HealthController(sessions, http, compute, clockMs)
     private val mutableState = MutableStateFlow<TodayState?>(null)
     val state: StateFlow<TodayState?> = mutableState.asStateFlow()
-    private val visible = MutableStateFlow(false)
-    private val visibilityOwners = mutableSetOf<Any>()
+    private val visible = MutableStateFlow<Set<TodayCard>?>(null)
+    private val visibilityOwners = mutableMapOf<Any, Set<TodayCard>>()
     private var boundLease: SessionLease? = null
     // Main-confined. A read that straddles an invalidation must not consume that event.
     private class CardRead {
@@ -70,7 +70,7 @@ class TodayController(
                 Triple(lease, identity, active)
             }.collectLatest { (lease, identity, active) ->
                 bind(lease, identity)
-                if (lease == null || identity == null || !active) return@collectLatest
+                if (lease == null || identity == null || active == null) return@collectLatest
                 coroutineScope {
                     // The clock must keep moving even when any independent GET is slow. Remember
                     // the observed day separately: a late response may already have rebound it.
@@ -82,26 +82,27 @@ class TodayController(
                             val day = state.value?.day
                             if (day != observedDay) {
                                 observedDay = day
-                                launch { refresh(TodayCard.entries.toSet()) }
+                                launch { refresh(active) }
                             }
                         }
                     }
-                    refresh(TodayCard.entries.toSet())
+                    refresh(active)
                 }
             }
         }
     }
 
-    fun activate(visibilityOwner: Any = this) {
-        visibilityOwners.add(visibilityOwner)
-        visible.value = true
-    }
-    fun deactivate(visibilityOwner: Any = this) {
-        visibilityOwners.remove(visibilityOwner)
-        visible.value = visibilityOwners.isNotEmpty()
+    fun activate(visibilityOwner: Any = this, cards: Set<TodayCard> = TodayCard.entries.toSet()) {
+        visibilityOwners[visibilityOwner] = cards
+        visible.value = visibilityOwners.values.flatten().toSet()
     }
 
-    suspend fun refresh() = refresh(TodayCard.entries.toSet(), force = true)
+    fun deactivate(visibilityOwner: Any = this) {
+        visibilityOwners.remove(visibilityOwner)
+        visible.value = if (visibilityOwners.isEmpty()) null else visibilityOwners.values.flatten().toSet()
+    }
+
+    suspend fun refresh() = refresh(visible.value.orEmpty(), force = true)
 
     /** Invalidations only reread the domains named by the shared SSE owner. */
     suspend fun invalidate(invalidation: EventInvalidation) {
@@ -118,7 +119,7 @@ class TodayController(
             }.toSet()
         }
         for (card in cards) markStale(card)
-        if (visible.value) refresh(cards)
+        visible.value?.let { refresh(cards.intersect(it)) }
     }
 
     suspend fun refreshCard(card: TodayCard) = refreshCard(card, force = true)

@@ -25,19 +25,29 @@ import assistant.mobile.design.Lucide
 internal fun HealthWidget(
     controller: HealthController, lease: SessionLease, id: WidgetId, range: HealthRange,
     scopes: List<String>, open: (Destination) -> Unit, overview: TodayQuery<PersonalOverview>?,
-    pinned: Boolean = false, pin: (() -> Unit)? = null,
-) = key(lease, range, id) {
-    val result by remember { controller.series(lease, range, id) }
+    pinned: Boolean = false, pin: (() -> Unit)? = null, today: TodayState? = null,
+) = key(lease, range, id, "personal.read" in scopes) {
+    val includeDevices = id == WidgetId.Workouts && "personal.read" in scopes
+    val result by remember { controller.series(lease, range, id, includeDevices) }
         .collectAsStateWithLifecycle(initialValue = TodayQuery(loading = true))
     val series = result.data
     val profile = overview?.data?.profile
-    val units = profile?.displayUnits ?: PersonalDisplayUnits.Metric
+    val units = profile?.displayUnits ?: today?.personal?.data?.units ?: PersonalDisplayUnits.Metric
     val kind = id.metricKey
-    val metric = kind?.let { overview?.data?.metrics?.get(it) } ?: series?.metric
+    val snapshot = today?.personal?.data
+    val current = when (id) {
+        WidgetId.Steps -> snapshot?.steps
+        WidgetId.Energy -> snapshot?.activeEnergy
+        WidgetId.Weight -> snapshot?.weight
+        else -> null
+    }
+    val metric = kind?.let { overview?.data?.metrics?.get(it) } ?: current?.let {
+        PersonalMetric(requireNotNull(kind), it.status, it.value, it.unit, it.target, !it.partial)
+    } ?: series?.metric
     val food = series?.nutrition
     val target = when (id) {
         WidgetId.Nutrition -> Destination.FoodDay(range.end)
-        WidgetId.Workouts -> Destination.Section(FamilyScreen.Activity)
+        WidgetId.Workouts -> Destination.ActivityEntry(day = range.end, journalPeriod = range.days)
         WidgetId.Body -> Destination.PersonalHistory("body", period = range.days, endDay = range.end)
         else -> Destination.PersonalHistory(requireNotNull(kind), period = range.days, endDay = range.end)
     }
@@ -85,7 +95,9 @@ internal fun HealthWidget(
                 MacroTotals(food)
             }
             if (id == WidgetId.Weight && metric?.status == "available") {
-                val measured = metric.records.lastOrNull()?.startAt?.let { todayInstantDay(it, profile?.timezone ?: "UTC") }
+                val measured = (current?.measuredAt ?: metric.records.lastOrNull()?.startAt)?.let {
+                    todayInstantDay(it, profile?.timezone ?: today?.timezone ?: "UTC")
+                }
                 val first = series?.values?.filterNotNull()?.firstOrNull()
                 val last = series?.values?.lastOrNull()
                 val subtitle = when {

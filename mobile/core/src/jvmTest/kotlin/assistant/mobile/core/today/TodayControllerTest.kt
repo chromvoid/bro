@@ -33,6 +33,20 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayControllerTest {
     @Test
+    fun pinnedMetricsShareOneOverviewReadAndHiddenWidgetsIgnoreEvents() = runTest {
+        val fixture = DashboardFixture(this)
+        try {
+            fixture.start()
+            fixture.requests.clear()
+            val layout = WidgetLayout(listOf(WidgetId.Weight, WidgetId.Steps, WidgetId.Sleep))
+            fixture.today.activate(cards = layout.overviewReads())
+            runCurrent()
+            fixture.today.invalidate(EventInvalidation.All)
+            assertEquals(listOf("/v1/personal/overview"), fixture.requests.map { it.url.encodedPath })
+        } finally { fixture.close() }
+    }
+
+    @Test
     fun quickReturnOnlyReadsInvalidatedCardsAndCoalescesEventsDuringRead() = runTest {
         val fixture = DashboardFixture(this)
         try {

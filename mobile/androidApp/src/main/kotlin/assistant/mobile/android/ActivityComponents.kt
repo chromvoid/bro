@@ -39,12 +39,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun ActivityActivation(controller: ActivityController, lease: SessionLease, initialDay: String? = null) {
+internal fun ActivityActivation(controller: ActivityController, lease: SessionLease, initialDay: String? = null, journalPeriod: Int? = null) {
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(controller, lease, owner, initialDay) {
+    DisposableEffect(controller, lease, owner, initialDay, journalPeriod) {
         val visibilityOwner = Any()
         var first = true
-        fun activate() { controller.activate(if (first) initialDay else null, visibilityOwner); first = false }
+        fun activate() {
+            controller.activate(if (first) initialDay else null, visibilityOwner, journalPeriod)
+            first = false
+        }
         val observer = LifecycleEventObserver { _, event -> when (event) {
             Lifecycle.Event.ON_START -> activate()
             Lifecycle.Event.ON_STOP -> controller.deactivate(visibilityOwner)

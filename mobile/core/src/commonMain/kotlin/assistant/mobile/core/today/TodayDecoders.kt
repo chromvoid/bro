@@ -24,7 +24,9 @@ fun decodeTodayPersonal(bytes: ByteArray): TodayPersonal {
     val row = objectOf(bytes)
     val metrics = requireNotNull(row.objectOrNull("metrics"))
     return TodayPersonal(row.text("date"), decodeMetric(metrics.objectOrNull("weight"), useRecordDate = true),
-        decodeMetric(metrics.objectOrNull("steps")), decodeMetric(metrics.objectOrNull("active_energy")))
+        decodeMetric(metrics.objectOrNull("steps")), decodeMetric(metrics.objectOrNull("active_energy")),
+        assistant.mobile.core.personal.PersonalDisplayUnits.fromWire(
+            row.objectOrNull("profile")?.optionalText("display_units") ?: "metric"))
 }
 
 private fun decodeMetric(row: JsonObject?, useRecordDate: Boolean = false): TodayMetric {

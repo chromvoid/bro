@@ -96,6 +96,7 @@ fun TodayScreen(
     onOpenFood: (String) -> Unit,
     onOpenTask: (String) -> Unit,
     widgets: WidgetLayoutStore,
+    open: (Destination) -> Unit,
     topBar: @Composable (String) -> Unit,
     consumeReselect: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -106,17 +107,20 @@ fun TodayScreen(
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var refreshing by remember(controller, lease.namespace) { mutableStateOf(false) }
-    DisposableEffect(controller, lease, owner) {
+    val layouts by widgets.state.collectAsStateWithLifecycle()
+    val home = layouts.getValue(WidgetSurface.Overview)
+    val cards = home.overviewReads()
+    DisposableEffect(controller, lease, owner, cards) {
         val visibilityOwner = Any()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> controller.activate(visibilityOwner)
+                Lifecycle.Event.ON_START -> controller.activate(visibilityOwner, cards)
                 Lifecycle.Event.ON_STOP -> controller.deactivate(visibilityOwner)
                 else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)
-        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate(visibilityOwner)
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) controller.activate(visibilityOwner, cards)
         onDispose {
             owner.lifecycle.removeObserver(observer)
             controller.deactivate(visibilityOwner)
@@ -126,7 +130,10 @@ fun TodayScreen(
         if (!refreshing) {
             refreshing = true
             scope.launch {
-                try { controller.refresh() } finally { refreshing = false }
+                try {
+                    home.ids.forEach(controller.health::retry)
+                    controller.refresh()
+                } finally { refreshing = false }
             }
         }
     }
@@ -155,14 +162,16 @@ fun TodayScreen(
                                 Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                         } else Spacer(Modifier.size(16.dp))
                     }
-                    WidgetList(widgets, WidgetSurface.Overview, state.scopes, setOf(WidgetId.Summary, WidgetId.Tasks)) { id ->
+                    val range = remember(state.day) { assistant.mobile.core.today.HealthRange(state.day, 7) }
+                    WidgetList(widgets, WidgetSurface.Overview, state.scopes, WidgetId.entries.toSet()) { id ->
                         when (id) {
                             WidgetId.Summary -> HealthSummary(state, { onNavigate(FamilyScreen.Health) },
                                 { onOpenFood(state.day) }, retry)
                             WidgetId.Tasks -> state.tasks?.let { query ->
                                 TaskPreview(query, onOpenTask, { onNavigate(FamilyScreen.Tasks) }, { retry(TodayCard.Tasks) })
                             }
-                            else -> Unit
+                            else -> HealthWidget(controller.health, lease, id, range, state.scopes, open,
+                                overview = null, today = state)
                         }
                     }
                     recordingsCard()
@@ -399,7 +408,7 @@ private fun HealthSummary(
                         open,
                         { retry(TodayCard.Personal) }, metrics?.steps, Lucide.route)
                     SummaryMetric(Modifier.weight(1f), "today_weight_value", weightLabel,
-                        weight?.value?.let { GeneratedStrings.Today.weightValue(formatTodayAmount(it)).text },
+                        metrics?.let { assistant.mobile.core.personal.personalMassText(it.weight.value, it.units) },
                         ink, personal, open, { retry(TodayCard.Personal) }, weight, Lucide.scale)
                 }
             }

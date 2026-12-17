@@ -64,7 +64,7 @@ fun HealthScreen(controller: HealthController, lease: SessionLease, widgets: Wid
                 if (destination.availableTo(scopes)) HealthRow(title, "open_" + screen.name) { open(destination) }
             }
             link(FamilyScreen.Food, Widgets.nutrition.text, Destination.FoodDay(day))
-            link(FamilyScreen.Activity, Widgets.activity.text)
+            link(FamilyScreen.Activity, Widgets.activity.text, Destination.ActivityEntry(day = day))
             link(FamilyScreen.Personal, Widgets.measurements.text)
             link(FamilyScreen.PersonalHistory, Widgets.recovery.text, Destination.PersonalHistory("sleep", period = days, endDay = day))
             link(FamilyScreen.Sources, Widgets.sources.text)

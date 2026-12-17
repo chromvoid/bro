@@ -36,6 +36,16 @@ val widgetCatalog = listOf(
 ).associateBy { it.id }
 
 data class WidgetLayout(val ids: List<WidgetId>) {
+    fun overviewReads(): Set<TodayCard> = buildSet {
+        if (WidgetId.Summary in ids) {
+            add(TodayCard.Food)
+            add(TodayCard.Personal)
+        }
+        if (WidgetId.Tasks in ids) add(TodayCard.Tasks)
+        if (ids.any { it.metricKey != null }) add(TodayCard.Personal)
+    }
+
+
     fun add(id: WidgetId) = WidgetLayout((ids + id).distinct())
     fun hide(id: WidgetId) = WidgetLayout(ids - id)
     fun move(id: WidgetId, offset: Int): WidgetLayout {

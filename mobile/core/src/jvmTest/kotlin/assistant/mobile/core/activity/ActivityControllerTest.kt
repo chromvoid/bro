@@ -3,6 +3,8 @@ package assistant.mobile.core.activity
 import assistant.mobile.core.*
 import assistant.mobile.core.journal.*
 import assistant.mobile.core.personal.*
+import assistant.mobile.core.today.HealthRange
+import assistant.mobile.core.today.workoutSeries
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
@@ -18,6 +20,27 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActivityControllerTest {
+    @Test
+    fun workoutWidgetMatchesJournalAndOpensItsSelectedRange() = runTest {
+        val manual = activityTestSession()
+        val overlap = DeviceWorkout("a", 1, null, null, "2026-10-17T10:01:00Z", "2026-10-17T10:21:00Z",
+            manual.date, null, null, null, "running", 1200.0, null, null, null, null, emptyList(), null, null)
+        val later = overlap.copy(id = "b", startAt = "2026-10-17T11:00:00Z", endAt = "2026-10-17T11:20:00Z")
+        val series = HealthRange(manual.date, 7).workoutSeries(listOf(manual), listOf(overlap, later, later))
+        assertEquals(2.0, series.values.last())
+        assertEquals(65.0, series.minutes?.toDouble())
+        val fixture = ActivityControllerFixture(this)
+        try {
+            fixture.start()
+            fixture.controller.deactivate()
+            fixture.controller.activate("2026-10-15", journalPeriod = 7)
+            val state = assertNotNull(fixture.controller.state.value)
+            assertEquals("journal", state.tab)
+            assertEquals(ActivityRange("2026-10-09", "2026-10-15"), state.range)
+            assertEquals("2026-10-15", state.selectedDay)
+        } finally { fixture.close() }
+    }
+
     @Test
     fun manualSessionExerciseSetsEditAndDeleteFollowServerRevisions() = runTest {
         val fixture = ActivityControllerFixture(this)

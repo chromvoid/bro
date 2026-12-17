@@ -72,13 +72,17 @@ class ActivityController(
         }
     }
 
-    fun activate(day: String? = null, owner: Any = DEFAULT_OWNER) {
+    fun activate(day: String? = null, owner: Any = DEFAULT_OWNER, journalPeriod: Int? = null) {
         bind(sessions.lease(), sessions.identity.value)
         val lease = boundLease ?: return
         activeOwners[owner] = lease
         day?.let { value ->
             require(validDay(value))
-            mutableState.update { it?.withDay(minOf(value, it.today)) }
+            mutableState.update { state -> state?.let {
+                val selected = it.withDay(minOf(value, it.today))
+                if (journalPeriod == null) selected.withTab("overview")
+                else selected.withTab("journal").withRange(journalPeriod, selected.selectedDay, null)
+            } }
         }
         visible.value = true
     }
@@ -96,19 +100,26 @@ class ActivityController(
 
     suspend fun selectRange(period: Int, anchor: String, kind: String? = null) {
         require(period in listOf(7, 30, 90) && validDay(anchor) && anchor <= (state.value?.today ?: anchor) && (kind == null || kind in ACTIVITY_KINDS))
-        val range = rangeFor(anchor, period, kind)
-        mutableState.update { before -> before?.let { if (it.range == range) it else it.copy(period = period, anchor = anchor, range = range,
-            sessions = ActivityQuery(), summary = ActivityQuery(), progress = ActivityQuery(), stepsHistory = ActivityQuery(), activeHistory = ActivityQuery(),
-            runningSteps = ActivityQuery(), runningWorkouts = ActivityQuery(), otherWorkouts = ActivityQuery(), reports = ActivityQuery()) } }
+        mutableState.update { it?.withRange(period, anchor, kind) }
         refresh()
+    }
+
+    private fun ActivityState.withRange(period: Int, anchor: String, kind: String?): ActivityState {
+        val next = activityRange(anchor, period, kind)
+        if (range == next) return this
+        return copy(period = period, anchor = anchor, range = next,
+            sessions = ActivityQuery(), summary = ActivityQuery(), progress = ActivityQuery(), stepsHistory = ActivityQuery(), activeHistory = ActivityQuery(),
+            runningSteps = ActivityQuery(), runningWorkouts = ActivityQuery(), otherWorkouts = ActivityQuery(), reports = ActivityQuery())
     }
 
     suspend fun selectTab(tab: String) {
         require(tab in listOf("overview", "journal", "progress", "exercises"))
-        mutableState.update { before -> before?.let { if (it.tab == tab) it else it.copy(tab = tab,
-            sessions = ActivityQuery(), runningSteps = ActivityQuery(), runningWorkouts = ActivityQuery(), otherWorkouts = ActivityQuery(), reports = ActivityQuery()) } }
+        mutableState.update { it?.withTab(tab) }
         refresh()
     }
+
+    private fun ActivityState.withTab(next: String) = if (tab == next) this else copy(tab = next,
+        sessions = ActivityQuery(), runningSteps = ActivityQuery(), runningWorkouts = ActivityQuery(), otherWorkouts = ActivityQuery(), reports = ActivityQuery())
 
     suspend fun openSession(id: String) {
         require(id.isNotBlank())

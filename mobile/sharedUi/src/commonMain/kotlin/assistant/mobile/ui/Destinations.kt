@@ -53,7 +53,8 @@ sealed interface Destination : NavKey {
     data class Plugin(val installation: String, val screen: String = "home", val coin: String? = null) : Destination
 
     @Serializable
-    data class ActivityEntry(val newSession: Boolean = false, val recoveryKey: String? = null) : Destination
+    data class ActivityEntry(val newSession: Boolean = false, val recoveryKey: String? = null,
+        val day: String? = null, val journalPeriod: Int? = null) : Destination
 
     /** IDs only become reachable after their domain has data; no invented records in the scaffold. */
     @Serializable

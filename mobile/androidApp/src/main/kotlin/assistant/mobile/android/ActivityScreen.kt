@@ -41,11 +41,11 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ActivityScreen(controller: ActivityController, lease: SessionLease, onOpenSession: (String) -> Unit,
     onNewSession: () -> Unit, initialDay: String? = null, recoveryKey: String? = null, modifier: Modifier = Modifier,
-    ringController: RingController? = null) {
+    ringController: RingController? = null, journalPeriod: Int? = null) {
     val observed by controller.state.collectAsStateWithLifecycle()
     val state = observed?.takeIf { it.namespace == lease.namespace }
     val scope = rememberCoroutineScope()
-    ActivityActivation(controller, lease, initialDay)
+    ActivityActivation(controller, lease, initialDay, journalPeriod)
     val tab = state?.tab ?: "overview"
     var subject by remember(lease.namespace) { mutableStateOf("steps") }
     var device by remember(lease.namespace) { mutableStateOf<DeviceWorkout?>(null) }

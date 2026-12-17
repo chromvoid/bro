@@ -436,6 +436,7 @@ private fun AppShell(
         dictationRequest = null
         navigation.openExternal(destination)
     }
+    val widgets = rememberWidgets(lease.namespace)
     val currentDestination = navigation.current
     val taskScreenVisible = when (currentDestination) {
         is Destination.Section -> currentDestination.screen == FamilyScreen.Tasks
@@ -579,7 +580,7 @@ private fun AppShell(
                 }
                 when (destination.screen) {
                     FamilyScreen.Today -> {
-                        TodayScreen(today, lease, navigate,
+                        TodayScreen(today, lease, navigate, widgets = widgets, open = navigation::push,
                             onOpenFood = { date -> navigation.push(Destination.FoodDay(date, openAdd = true)) },
                             onOpenTask = { id -> navigation.push(Destination.Detail(FamilyDetail.Task, id)) },
                             recordingsCard = {
@@ -591,7 +592,7 @@ private fun AppShell(
                         )
                     }
                     FamilyScreen.Health -> HealthScreen(
-                        today.health, lease, rememberWidgets(lease.namespace), identity?.timezone ?: "UTC",
+                        today.health, lease, widgets, identity?.timezone ?: "UTC",
                         scopes = identity?.scopes.orEmpty(), open = navigation::push, topBar = { NativeTopBar(it) })
                     FamilyScreen.Settings -> SettingsScreen(
                         settings, sessions, auth, navigate,
@@ -766,6 +767,7 @@ private fun AppShell(
                 else ActivityScreen(activity, lease,
                     onOpenSession = { id -> navigation.push(Destination.Detail(FamilyDetail.ActivitySession, id)) },
                     onNewSession = { navigation.push(Destination.ActivityEntry(newSession = true)) },
+                    initialDay = destination.day, journalPeriod = destination.journalPeriod,
                     recoveryKey = destination.recoveryKey,
                     ringController = ring.takeIf { identity?.scopes?.contains("personal.read") == true })
             }

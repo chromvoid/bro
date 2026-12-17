@@ -79,6 +79,7 @@ data class TodayPersonal(
     val weight: TodayMetric,
     val steps: TodayMetric,
     val activeEnergy: TodayMetric,
+    val units: assistant.mobile.core.personal.PersonalDisplayUnits = assistant.mobile.core.personal.PersonalDisplayUnits.Metric,
 )
 
 /** Decimal strings stay strings until display. Missing values never pass through Number(null). */

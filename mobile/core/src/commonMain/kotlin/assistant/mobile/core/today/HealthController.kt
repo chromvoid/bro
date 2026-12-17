@@ -1,12 +1,13 @@
 package assistant.mobile.core.today
 
 import assistant.mobile.core.*
-import assistant.mobile.core.activity.ActivityRange
-import assistant.mobile.core.activity.NativeActivityApi
+import assistant.mobile.core.activity.*
 import assistant.mobile.core.food.*
 import assistant.mobile.core.personal.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
@@ -40,6 +41,19 @@ internal fun HealthRange.personalSeries(rows: List<PersonalResolvedDay>, key: St
     return HealthSeries(dates.map { daily[it]?.reading() }, metric = daily[end])
 }
 
+internal fun HealthRange.workoutSeries(manual: List<ActivitySession>, devices: List<DeviceWorkout>): HealthSeries {
+    // Match the journal: a manual entry supersedes overlapping device reports.
+    val groups = journalGroups(manual, devices.distinctBy { it.id }, null).toMap()
+    val durations = groups[end].orEmpty().map { entry ->
+        when (entry) {
+            is ActivityJournalEntry.Manual -> entry.session.durationMinutes?.toDoubleOrNull()
+            is ActivityJournalEntry.Device -> entry.workout.durationSeconds?.div(60.0)
+        }
+    }
+    val minutes = durations.takeIf { it.isNotEmpty() && null !in it }?.filterNotNull()?.sum()?.toString()
+    return HealthSeries(dates.map { groups[it].orEmpty().size.toDouble() }, minutes = minutes)
+}
+
 /** Read-only projections. The shell's SSE subscriber owns invalidation and session lifetime. */
 class HealthController(
     private val sessions: SessionManager, private val http: NativeHttpClient,
@@ -66,8 +80,8 @@ class HealthController(
         fun changed(domain: EventDomain) = event == EventInvalidation.All ||
             event is EventInvalidation.Domains && domain in event.values
         if (changed(EventDomain.Nutrition)) retry(WidgetId.Nutrition)
-        if (changed(EventDomain.Activity)) retry(WidgetId.Workouts)
         if (changed(EventDomain.Personal) || changed(EventDomain.Activity)) {
+            retry(WidgetId.Workouts)
             retryOverview()
             WidgetId.entries.filter { it.metricKey != null }.forEach(::retry)
         }
@@ -97,8 +111,10 @@ class HealthController(
     fun overview(lease: SessionLease, day: String) =
         query(lease, overviewRevision, { "personal.read" in it }) { personal.overview(day, lease) }
 
-    fun series(lease: SessionLease, range: HealthRange, id: WidgetId): Flow<TodayQuery<HealthSeries>> =
-        query(lease, revisions.getValue(id), widgetCatalog.getValue(id)::availableTo) {
+    fun series(lease: SessionLease, range: HealthRange, id: WidgetId, includeDevices: Boolean): Flow<TodayQuery<HealthSeries>> =
+        query(lease, revisions.getValue(id), { scopes ->
+            widgetCatalog.getValue(id).availableTo(scopes) && (!includeDevices || "personal.read" in scopes)
+        }) {
             val from = range.start
             val to = range.end
             when (id) {
@@ -110,9 +126,15 @@ class HealthController(
                     HealthSeries(rows.map { day -> day.energy?.takeIf { day.logged && !it.unknown }?.known?.toDoubleOrNull() },
                         nutrition = rows.last())
                 }
-                WidgetId.Workouts -> {
-                    val daily = activity.summary(ActivityRange(from, to), lease).daily.associateBy { it.date }
-                    HealthSeries(range.dates.map { daily[it]?.sessions?.toDouble() }, minutes = daily[to]?.durationMinutes)
+                WidgetId.Workouts -> coroutineScope {
+                    val period = ActivityRange(from, to)
+                    val manual = async { activity.sessions(period, lease) }
+                    val devices = if (includeDevices) listOf("running_workouts", "workouts").map { kind ->
+                        async { activity.resolved(period, kind, lease).workouts }
+                    } else emptyList()
+                    val page = manual.await()
+                    require(!page.truncated)
+                    range.workoutSeries(page.sessions, devices.flatMap { it.await() })
                 }
                 else -> {
                     val kind = requireNotNull(id.metricKey)
