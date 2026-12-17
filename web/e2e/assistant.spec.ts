@@ -503,10 +503,10 @@ test('the microphone dictates from another screen into the draft; only the user 
   // The main navigation (sidebar or tab bar), not the day rail beside the chat on a wide screen.
   await page
     .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Сегодня' })
+    .getByRole('link', { name: 'Обзор' })
     .filter({ visible: true })
     .click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
 
   await microphone(page).click()
   const sheet = page.getByRole('dialog', { name: 'Диктовка' })

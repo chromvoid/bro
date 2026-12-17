@@ -32,7 +32,7 @@ test.describe('under the system bars of a phone', () => {
 
   test('nothing scrolls under the status bar', async ({ page }) => {
     await page.goto(APP)
-    const heading = page.getByRole('heading', { level: 1, name: 'Сегодня' })
+    const heading = page.getByRole('heading', { level: 1, name: 'Обзор' })
     await expect(heading).toBeVisible()
     // The launch screen (#boot) lies over the app until it has faded out.
     await expect(page.locator('#boot')).toHaveCount(0)
@@ -99,7 +99,7 @@ test.describe('under the system bars of a phone', () => {
 
   test('the main screens fit the width', async ({ page }) => {
     for (const [path, title] of [
-      ['', 'Сегодня'],
+      ['', 'Обзор'],
       ['food', 'Питание'],
       ['tasks', 'Дела'],
       ['settings', 'Настройки'],
@@ -112,7 +112,7 @@ test.describe('under the system bars of a phone', () => {
 
   test('the header keeps the title and its buttons in one row', async ({ page }) => {
     for (const [path, title] of [
-      ['', 'Сегодня'],
+      ['', 'Обзор'],
       ['food', 'Питание'],
       ['tasks', 'Дела'],
       ['activity', 'Активность'],
@@ -148,7 +148,7 @@ test('on a wide screen the frame takes no room of its own', async ({ page, isMob
   test.skip(isMobile, 'the desktop layout')
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(APP)
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   expect((await page.getByTestId('app-top').boundingBox())!.height).toBe(0)
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await photograph(page, 'frame-desktop.png')
@@ -166,6 +166,6 @@ test('the launch screen never takes a tap meant for the app', async ({ page }) =
   const boot = page.locator('#boot')
   await expect(boot).toHaveCSS('pointer-events', 'none')
   release()
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   await expect(boot).toHaveCount(0)
 })

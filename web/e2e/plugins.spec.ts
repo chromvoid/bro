@@ -9,7 +9,7 @@ const screen = (name = '') => `${APP}plugins/${INSTALLATION}${name ? `/${name}` 
 test('the trading module shows the portfolio and moves between its screens', async ({ page }) => {
   await fakeTrading(page)
   await page.goto(APP)
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   // The catalog adds the plugin to the navigation (the sidebar, or the profile menu on phones).
   await openSection(page, 'Торговля')
   await expect(page).toHaveURL(new RegExp(`/plugins/${INSTALLATION}$`))

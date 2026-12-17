@@ -28,9 +28,9 @@
     <string name="app_title" formatted="false">"Bro"</string>
     <string name="app_skip" formatted="false">"Перейти к содержимому"</string>
     <string name="app_not_found" formatted="false">"Такой страницы нет"</string>
-    <string name="app_not_found_text" formatted="false">"Возможно, ссылка устарела. Вернитесь к сегодняшнему дню."</string>
+    <string name="app_not_found_text" formatted="false">"Возможно, ссылка устарела. Перейдите в раздел «Обзор»."</string>
     <string name="nav_main" formatted="false">"Основная навигация"</string>
-    <string name="nav_today" formatted="false">"Сегодня"</string>
+    <string name="nav_today" formatted="false">"Обзор"</string>
     <string name="nav_assistant" formatted="false">"Bro"</string>
     <string name="nav_food" formatted="false">"Питание"</string>
     <string name="nav_tasks" formatted="false">"Дела"</string>
@@ -705,7 +705,7 @@
     <string name="stats_over_goal">"Больше лимита на 10 %% и более: %1$s"</string>
     <string name="stats_under_goal">"Меньше лимита на 10 %% и более: %1$s"</string>
     <string name="stats_by_kind" formatted="false">"По приёмам пищи"</string>
-    <string name="today_title" formatted="false">"Сегодня"</string>
+    <string name="today_title" formatted="false">"Обзор"</string>
     <string name="today_attention" formatted="false">"Нужно ваше внимание"</string>
     <plurals name="today_attention_text">
         <item quantity="one">"%1$s операция ждёт проверки: ответ сервера не дошёл."</item>

@@ -55,7 +55,7 @@ test.describe('sign-in', () => {
     await expect(page.getByLabel('Пароль', { exact: true })).toHaveValue('')
     await page.getByLabel('Пароль', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Войти' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
 
     // The sign-in is named after the browser and platform, not just «Браузер».
     await page.goto(`${APP}settings/devices`)
@@ -94,7 +94,7 @@ test.describe('sign-in', () => {
     await page.getByLabel('Логин', { exact: true }).fill(login)
     await page.getByLabel('Пароль', { exact: true }).fill('Второй-пароль-12')
     await page.getByRole('button', { name: 'Войти' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   })
 })
 

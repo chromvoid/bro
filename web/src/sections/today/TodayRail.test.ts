@@ -21,7 +21,7 @@ function rail() {
 }
 
 describe('the day beside the conversation', () => {
-  it('shows the cards of «Сегодня» this account may read', () => {
+  it('shows the cards of «Обзор» this account may read', () => {
     scopes.clear()
     ;['nutrition.read', 'timers.read', 'tasks.read'].forEach((scope) => scopes.add(scope))
     const wrapper = rail()

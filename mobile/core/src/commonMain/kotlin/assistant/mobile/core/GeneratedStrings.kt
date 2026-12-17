@@ -167,7 +167,7 @@ object GeneratedStrings {
         )
         val `notFoundText`: LocalizedString get() = LocalizedString(
             key = StringKey("app.notFoundText", "app_not_found_text", emptyList(), 1),
-            text = "Возможно, ссылка устарела. Вернитесь к сегодняшнему дню.",
+            text = "Возможно, ссылка устарела. Перейдите в раздел «Обзор».",
         )
     }
     object `Nav` {
@@ -177,7 +177,7 @@ object GeneratedStrings {
         )
         val `today`: LocalizedString get() = LocalizedString(
             key = StringKey("nav.today", "nav_today", emptyList(), 1),
-            text = "Сегодня",
+            text = "Обзор",
         )
         val `assistant`: LocalizedString get() = LocalizedString(
             key = StringKey("nav.assistant", "nav_assistant", emptyList(), 1),
@@ -2910,7 +2910,7 @@ object GeneratedStrings {
     object `Today` {
         val `title`: LocalizedString get() = LocalizedString(
             key = StringKey("today.title", "today_title", emptyList(), 1),
-            text = "Сегодня",
+            text = "Обзор",
         )
         val `attention`: LocalizedString get() = LocalizedString(
             key = StringKey("today.attention", "today_attention", emptyList(), 1),

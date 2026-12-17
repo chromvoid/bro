@@ -2,7 +2,7 @@ import { APP, expect, test } from './fixtures'
 
 test('the shell navigates between sections under the strict CSP', async ({ page, isMobile }) => {
   await page.goto(APP)
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Основная навигация' }).filter({ visible: true })
   await nav.getByRole('link', { name: 'Bro' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Bro' })).toBeVisible()

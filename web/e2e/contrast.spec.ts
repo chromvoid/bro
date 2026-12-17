@@ -8,7 +8,7 @@ import { APP, expect, test } from './fixtures'
 // The palette review of 8 October measured these by hand on the phone. CI runs it on a fresh
 // database (.forgejo/web-e2e.sh), so the status colours are seeded first.
 const SCREENS: Array<[string, string]> = [
-  ['', 'Сегодня'],
+  ['', 'Обзор'],
   ['assistant', 'Bro'],
   ['food', 'Питание'],
   ['tasks', 'Дела'],
@@ -24,7 +24,7 @@ const shift = (day: string, days: number) =>
 
 /**
  * Today's food past its calorie goal with protein's minimum reached, a task due tomorrow and one
- * overdue: amber, teal and red on Сегодня, Питание and Дела. Missing task titles and empty day
+ * overdue: amber, teal and red on Обзор, Питание and Дела. Missing task titles and empty day
  * parts are seeded with stable daily keys, so concurrent workers replay one receipt per part
  * and a kept local stand does not pile them up.
  */

@@ -83,7 +83,7 @@ describe('profile sheet', () => {
     expect(tiles.map((tile) => tile.text())).toEqual([
       'Новое в Круге: 2Круг',
       'Настройки',
-      'Сегодня',
+      'Обзор',
       'Торговля',
     ])
     expect(tiles[1]!.attributes('aria-current')).toBe('page')

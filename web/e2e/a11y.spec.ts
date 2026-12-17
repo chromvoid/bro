@@ -3,7 +3,7 @@ import { APP, expect, largestText, overflow, test } from './fixtures'
 
 // Every page that needs no id, with its heading.
 const PAGES: Array<[string, string]> = [
-  ['today', 'Сегодня'],
+  ['today', 'Обзор'],
   ['recordings', 'Записи'],
   ['assistant', 'Bro'],
   ['food', 'Питание'],
@@ -81,7 +81,7 @@ function outsidePanel(box: Element) {
 test('the keyboard skips to the content and reaches the navigation', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a hardware keyboard session is checked at desktop width')
   await page.goto(APP)
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   await page.keyboard.press('Tab')
   const skip = page.getByRole('link', { name: 'Перейти к содержимому' })
   await expect(skip).toBeFocused()
@@ -104,7 +104,7 @@ test('the keyboard skips to the content and reaches the navigation', async ({ pa
 
 test('back returns through the screens as the shells do', async ({ page }) => {
   await page.goto(APP)
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   await page.goto(`${APP}food`)
   await expect(page.getByRole('heading', { level: 1, name: 'Питание' })).toBeVisible()
   await page.goto(`${APP}tasks`)
@@ -112,12 +112,12 @@ test('back returns through the screens as the shells do', async ({ page }) => {
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: 'Питание' })).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
 })
 
 test('the text follows the system halfway and stops at 125%', async ({ page, browserName }) => {
   await page.goto(`${APP}today`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Сегодня' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Обзор' })).toBeVisible()
   const root = async () =>
     parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
   expect(await root()).toBe(16)

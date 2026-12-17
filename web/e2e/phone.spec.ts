@@ -3,7 +3,7 @@ import { APP, expect, overflow, test } from './fixtures'
 import { INSTALLATION, fakeTrading } from './trading'
 
 const SCREENS: Array<[string, string]> = [
-  ['', 'Сегодня'],
+  ['', 'Обзор'],
   ['food', 'Питание'],
   ['food/stats', 'Статистика'],
   ['tasks', 'Дела'],
