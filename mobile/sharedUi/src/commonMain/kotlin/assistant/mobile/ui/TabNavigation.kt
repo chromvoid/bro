@@ -19,6 +19,15 @@ class NavigationState(
     selected: MutableState<FamilyScreen>,
 ) {
     var tab by selected
+    init {
+        // A saved pre-upgrade selection may still refer to the removed Food root.
+        if (tab == FamilyScreen.Food && tab !in stacks) {
+            tab = FamilyScreen.Today
+            val home = stacks.getValue(tab)
+            if (home.last() != Destination.Section(FamilyScreen.Health)) home.add(Destination.Section(FamilyScreen.Health))
+            home.add(Destination.FoodDay())
+        }
+    }
     val stack get() = stacks.getValue(tab)
     val current get() = stack.last() as Destination
 
@@ -147,6 +156,11 @@ class NavigationController(
                 return
             }
             if (destination == Destination.Section(owner)) return
+        }
+        if (destination is Destination.FoodDay || destination is Destination.Section &&
+            destination.screen in setOf(FamilyScreen.Food, FamilyScreen.FoodStats)) {
+            push(Destination.Section(FamilyScreen.Health))
+            if (destination == Destination.Section(FamilyScreen.FoodStats)) push(Destination.Section(FamilyScreen.Food))
         }
         if (destination is Destination.Detail && destination.screen == FamilyDetail.Device) {
             push(Destination.Section(FamilyScreen.Devices))

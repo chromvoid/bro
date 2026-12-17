@@ -84,6 +84,7 @@ class NativePersonalSmokeTest {
 
     private fun openPersonal() {
         click("profile_menu")
+        click("open_Health")
         click("open_Personal")
         awaitTag("screen_Personal")
         awaitPersonalReads()

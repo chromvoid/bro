@@ -9,6 +9,7 @@ internal val FamilyScreen.title: Int
     get() = when (this) {
         FamilyScreen.Today -> DesignR.string.nav_today
         FamilyScreen.Assistant -> DesignR.string.nav_assistant
+        FamilyScreen.Health -> DesignR.string.widgets_health
         FamilyScreen.Food -> DesignR.string.nav_food
         FamilyScreen.FoodStats -> DesignR.string.stats_title
         FamilyScreen.Tasks -> DesignR.string.nav_tasks

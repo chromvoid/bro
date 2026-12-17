@@ -113,6 +113,7 @@ import assistant.mobile.ui.FamilyDetail
 import assistant.mobile.ui.FamilyScreen
 import assistant.mobile.ui.NavigationController
 import assistant.mobile.ui.PushistikLaunch
+import assistant.mobile.ui.HealthScreen
 import assistant.mobile.ui.availableTo
 import assistant.mobile.ui.children
 import assistant.mobile.ui.nativeDestination
@@ -563,6 +564,10 @@ private fun AppShell(
                 },
                 onFixAccess = fixAssistantAccess)
         }
+        if (!destination.availableTo(identity?.scopes.orEmpty())) {
+            NoAccessScreen(goBack)
+            return@NavigationScaffold
+        }
         when (destination) {
             Destination.Glasses -> { EvenG2Route(onBack = goBack) }
             is Destination.Section -> {
@@ -574,10 +579,8 @@ private fun AppShell(
                 when (destination.screen) {
                     FamilyScreen.Today -> {
                         TodayScreen(today, lease, navigate,
-                            onOpenFood = { date -> navigation.push(Destination.FoodDay(date)) },
+                            onOpenFood = { date -> navigation.push(Destination.FoodDay(date, openAdd = true)) },
                             onOpenTask = { id -> navigation.push(Destination.Detail(FamilyDetail.Task, id)) },
-                            onOpenHistory = openSourceHistory,
-                            onAddWeight = { navigation.push(Destination.PersonalEntry(openWeight = true)) },
                             recordingsCard = {
                                 if (ambient != null && ambientState != null) {
                                     TodayRecordingsCard(ambientState, onClearQueue = { ambient.clear() },
@@ -586,6 +589,8 @@ private fun AppShell(
                             },
                         )
                     }
+                    FamilyScreen.Health -> HealthScreen(
+                        scopes = identity?.scopes.orEmpty(), open = navigation::push, topBar = { NativeTopBar(it) })
                     FamilyScreen.Settings -> SettingsScreen(
                         settings, sessions, auth, navigate,
                         appVersion, updates, onInstallPermission,
@@ -682,7 +687,7 @@ private fun AppShell(
             }
             is Destination.AssistantEntry -> Chat(recovery = destination.recoveryKey)
             is Destination.FoodDay -> {
-                FoodScreen(food, lease, initialDate = destination.date, openAdd = destination.openAdd,
+                FoodScreen(food, lease, initialDate = destination.date, openAdd = destination.openAdd, onAddClosed = goBack,
                     onOpenStats = { navigation.push(Destination.Section(FamilyScreen.FoodStats)) },
                     onOpenAssistant = { openTopLevel(Destination.Section(FamilyScreen.Assistant)) })
             }

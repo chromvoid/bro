@@ -100,6 +100,7 @@ fun FoodScreen(
     consumeReselect: (() -> Unit)? = null,
     initialDate: String? = null,
     openAdd: Boolean = false,
+    onAddClosed: () -> Unit = {},
     scroll: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
@@ -139,6 +140,14 @@ fun FoodScreen(
         }
     }
     var addOpened by rememberSaveable(lease.namespace, initialDate, openAdd) { mutableStateOf(false) }
+    if (openAdd) {
+        val additions by controller.additions.collectAsStateWithLifecycle()
+        var shown by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(addOpened, additions?.open) {
+            if (addOpened && additions?.open == true) shown = true
+            if (shown && additions?.open == false) onAddClosed()
+        }
+    }
     LaunchedEffect(state?.selectedDay, state?.canRead, state?.canWrite, state?.busy, openAdd) {
         if (!openAdd || addOpened) return@LaunchedEffect
         val current = state ?: return@LaunchedEffect

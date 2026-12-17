@@ -83,6 +83,7 @@ class NativeActivitySmokeTest {
 
     private fun openActivity() {
         click("profile_menu")
+        click("open_Health")
         click("open_Activity")
         awaitTag("screen_Activity")
         awaitState("initial movement and journal") { !it.overview.loading && it.overview.data != null &&

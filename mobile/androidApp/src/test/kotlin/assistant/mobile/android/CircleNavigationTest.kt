@@ -14,6 +14,7 @@ import assistant.mobile.ui.NavigationController
 import assistant.mobile.ui.NavigationState
 import assistant.mobile.ui.SceneMotion
 import assistant.mobile.ui.circleDestination
+import assistant.mobile.ui.availableTo
 import assistant.mobile.ui.isTopLevel
 import assistant.mobile.ui.primaryNavigation
 import assistant.mobile.ui.primarySection
@@ -36,8 +37,12 @@ class CircleNavigationTest {
         assertEquals(2, state.stack.size)
         nav.pop()
         assertEquals(Destination.Section(FamilyScreen.Today), nav.current)
-        nav.selectTab(FamilyScreen.Food)
-        nav.push(stats)
+        nav.openExternal(stats)
+        assertEquals(4, state.stack.size)
+        assertTrue(!stats.availableTo(listOf("personal.read")))
+        assertTrue(!Destination.FoodDay(openAdd = true).availableTo(listOf("nutrition.read")))
+        assertTrue(Destination.Section(FamilyScreen.Health).availableTo(listOf("activity.read")))
+        assertTrue(!Destination.Section(FamilyScreen.Sources).availableTo(listOf("nutrition.read")))
         nav.openExternal(task)
         nav.openExternal(task)
         assertEquals(FamilyScreen.Tasks, nav.tab)
@@ -45,7 +50,7 @@ class CircleNavigationTest {
         nav.openExternal(Destination.Detail(FamilyDetail.AssistantMessage, "message"))
         assertEquals(FamilyScreen.Assistant, nav.tab)
         assertEquals(1, state.stack.size)
-        nav.selectTab(FamilyScreen.Food)
+        nav.selectTab(FamilyScreen.Today)
         assertEquals(stats, nav.current)
         nav.selectTab(FamilyScreen.Tasks)
         assertEquals(task, nav.current)
@@ -64,6 +69,20 @@ class CircleNavigationTest {
         nav.push(Destination.TaskNew("other"))
         assertEquals(FamilyScreen.Today, nav.tab)
         assertEquals(create, nav.current)
+    }
+
+    @Test
+    fun savedFoodTabResumesBelowHealthWithoutReplayingAdd() {
+        val state = NavigationState(
+            primaryNavigation.associate { it.screen to NavBackStack<NavKey>(Destination.Section(it.screen)) },
+            mutableStateOf(FamilyScreen.Food),
+        )
+        assertEquals(FamilyScreen.Today, state.tab)
+        assertEquals(Destination.FoodDay(), state.current)
+        val nav = NavigationController(state, {})
+        nav.pop()
+        assertEquals(Destination.Section(FamilyScreen.Health), nav.current)
+        assertEquals(SceneMotion.Detail, nav.current.sceneMotion())
     }
 
     @Test

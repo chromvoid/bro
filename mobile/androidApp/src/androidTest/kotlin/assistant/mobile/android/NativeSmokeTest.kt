@@ -412,8 +412,7 @@ class NativeSmokeTest {
                     }) {
                         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.requiredWidth(width.dp)) {
                             TodayScreen(runtime.today, lease, onNavigate = {},
-                                onOpenFood = {}, onOpenTask = {}, onOpenHistory = { _, _ -> },
-                                onAddWeight = {}, modifier = Modifier.navigationBarsPadding())
+                                onOpenFood = {}, onOpenTask = {}, modifier = Modifier.navigationBarsPadding())
                         }
                     }
                 }
@@ -483,6 +482,10 @@ class NativeSmokeTest {
                 }
             }
             systemBack()
+            if (section in setOf(FamilyScreen.Food, FamilyScreen.Activity, FamilyScreen.Personal)) {
+                waitForScreen("Health")
+                systemBack()
+            }
             compose.onNodeWithTag("screen_Today").assertIsDisplayed()
         }
     }
@@ -640,12 +643,15 @@ class NativeSmokeTest {
     private fun open(screen: FamilyScreen) {
         val tag = when (screen) {
             FamilyScreen.Today -> "tab_Today"
-            FamilyScreen.Food -> "tab_Food"
+            FamilyScreen.Food, FamilyScreen.Personal, FamilyScreen.Activity -> {
+                awaitTag("today_card_food")
+                compose.onNodeWithTag("today_card_food").performClick()
+                "open_${screen.name}"
+            }
             FamilyScreen.Tasks -> "tab_Tasks"
             FamilyScreen.Assistant -> "tab_Assistant"
             FamilyScreen.Notifications -> "notifications_bell"
-            FamilyScreen.Timers, FamilyScreen.Recordings, FamilyScreen.Circle, FamilyScreen.Activity,
-            FamilyScreen.Personal, FamilyScreen.Places, FamilyScreen.Settings -> {
+            FamilyScreen.Timers, FamilyScreen.Recordings, FamilyScreen.Circle, FamilyScreen.Places, FamilyScreen.Settings -> {
                 awaitTag("profile_menu")
                 compose.onNodeWithTag("profile_menu").performClick()
                 "open_${screen.name}"

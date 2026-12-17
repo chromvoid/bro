@@ -13,13 +13,11 @@ internal fun TodayScreen(
     onNavigate: (FamilyScreen) -> Unit,
     onOpenFood: (String) -> Unit,
     onOpenTask: (String) -> Unit,
-    onOpenHistory: (String, Int) -> Unit,
-    onAddWeight: () -> Unit,
     modifier: Modifier = Modifier,
     recordingsCard: @Composable () -> Unit = {},
 ) {
     assistant.mobile.ui.TodayScreen(
-        controller, lease, onNavigate, onOpenFood, onOpenTask, onOpenHistory, onAddWeight,
+        controller, lease, onNavigate, onOpenFood, onOpenTask,
         widgets = rememberWidgets(lease.namespace),
         topBar = { NativeTopBar(it) },
         consumeReselect = LocalScreenChrome.current.consumeReselect,

@@ -52,7 +52,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,8 +95,6 @@ fun TodayScreen(
     onNavigate: (FamilyScreen) -> Unit,
     onOpenFood: (String) -> Unit,
     onOpenTask: (String) -> Unit,
-    onOpenHistory: (String, Int) -> Unit,
-    onAddWeight: () -> Unit,
     widgets: WidgetLayoutStore,
     topBar: @Composable (String) -> Unit,
     consumeReselect: (() -> Unit)? = null,
@@ -160,9 +157,8 @@ fun TodayScreen(
                     }
                     WidgetList(widgets, WidgetSurface.Overview, state.scopes, setOf(WidgetId.Summary, WidgetId.Tasks)) { id ->
                         when (id) {
-                            WidgetId.Summary -> if (state.food != null || state.personal != null) {
-                                NutritionCard(state, { onOpenFood(state.day) }, onOpenHistory, onAddWeight, onNavigate, retry)
-                            }
+                            WidgetId.Summary -> HealthSummary(state, { onNavigate(FamilyScreen.Health) },
+                                { onOpenFood(state.day) }, retry)
                             WidgetId.Tasks -> state.tasks?.let { query ->
                                 TaskPreview(query, onOpenTask, { onNavigate(FamilyScreen.Tasks) }, { retry(TodayCard.Tasks) })
                             }
@@ -210,21 +206,24 @@ fun TodayCardHeader(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val ink = if (featured) colors.onPrimary else colors.onSurface
-    val height = maxOf(36.dp, type.labelSmall.lineHeight.value.dp * 2 + 4.dp)
+    // Reserve both lines even before the balance arrives. The action never competes
+    // with the hint for the remaining width on a narrow phone.
+    val height = maxOf(48.dp, type.labelLarge.lineHeight.value.dp + type.labelSmall.lineHeight.value.dp + 10.dp)
     Row(modifier.fillMaxWidth().height(height).clickable(role = Role.Button, onClick = open)
         .padding(horizontal = Spacing.m), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Icon(icon, null, Modifier.size(16.dp), tint = if (featured) ink else colors.primary)
-        Text(title, color = ink, style = type.labelLarge, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            BasicText(title, style = type.labelLarge.copy(color = ink, fontWeight = FontWeight.SemiBold),
+                maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = type.labelLarge.fontSize * .8f,
+                    maxFontSize = type.labelLarge.fontSize))
             if (hint != null) BasicText(hint, if (featured) Modifier.testTag("today_food_balance") else Modifier,
-                style = type.labelSmall.copy(color = ink, textAlign = TextAlign.End), maxLines = 2,
-                autoSize = TextAutoSize.StepBased(minFontSize = type.labelSmall.fontSize * .8f,
+                style = type.labelSmall.copy(color = ink), maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = type.labelSmall.fontSize * .75f,
                     maxFontSize = type.labelSmall.fontSize))
         }
         retry(ink)
-        Icon(Lucide.chevronRight, null, Modifier.size(16.dp), tint = ink)
+        if (!featured) Icon(Lucide.chevronRight, null, Modifier.size(16.dp), tint = ink)
     }
 }
 
@@ -244,6 +243,7 @@ private fun SummaryCard(
     val rowHeight = maxOf(taskHeight, metricHeight * 2 / TODAY_TASK_LIMIT)
     val border = if (featured) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape)
     Column(Modifier.fillMaxWidth().testTag(tag).clip(shape)
+        .then(if (featured) Modifier.clickable(role = Role.Button, onClick = open) else Modifier)
         .background(if (featured) colors.primary else colors.surface).then(border)) {
         TodayCardHeader(title, icon, open, featured = featured, hint = hint, retry = retry)
         Box(Modifier.fillMaxWidth().height(rowHeight * TODAY_TASK_LIMIT)) {
@@ -338,9 +338,8 @@ private fun RetryIcon(query: TodayQuery<*>, retry: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun NutritionCard(
-    state: TodayState, openFood: () -> Unit, history: (String, Int) -> Unit, addWeight: () -> Unit,
-    navigate: (FamilyScreen) -> Unit, retry: (TodayCard) -> Unit,
+private fun HealthSummary(
+    state: TodayState, open: () -> Unit, add: () -> Unit, retry: (TodayCard) -> Unit,
 ) {
     val food = state.food
     val personal = state.personal
@@ -358,10 +357,12 @@ private fun NutritionCard(
         }
         else -> null
     }
-    val open = if (food != null) openFood else ({ navigate(FamilyScreen.Personal) })
-    SummaryCard("today_card_food", if (food != null) GeneratedStrings.Today.food.text else GeneratedStrings.Today.Sections.personal.text,
-        if (food != null) Lucide.utensils else Lucide.userRound,
+    SummaryCard("today_card_food", GeneratedStrings.Widgets.health.text, Lucide.userRound,
         open, featured = true, hint = hint, retry = { ink ->
+            if (food != null && "nutrition.write" in state.scopes) {
+                Text(GeneratedStrings.Widgets.food.text, style = MaterialTheme.typography.labelLarge, color = ink,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = add).padding(horizontal = 6.dp, vertical = 10.dp))
+            }
             val failed = food?.takeIf { it.error != null } ?: personal?.takeIf { it.error != null }
             if (failed != null) RetryIcon(failed, {
                 if (food?.error != null) retry(TodayCard.Food)
@@ -369,6 +370,8 @@ private fun NutritionCard(
             }, tint = ink)
         }) { _, ink ->
         Column(Modifier.fillMaxSize()) {
+            if (personal == null && food == null) Text(GeneratedStrings.Widgets.workouts.text,
+                color = ink, modifier = Modifier.padding(Spacing.m))
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (food != null) {
                     val eaten = when {
@@ -377,13 +380,13 @@ private fun NutritionCard(
                         else -> null
                     }
                     SummaryMetric(Modifier.weight(1f), "today_food_energy", GeneratedStrings.Food.eaten.text,
-                        eaten, ink, food, openFood, { retry(TodayCard.Food) })
+                        eaten, ink, food, open, { retry(TodayCard.Food) })
                 }
                 if (personal != null) {
                     val energy = metrics?.activeEnergy
-                    SummaryMetric(Modifier.weight(1f), "today_active_energy", GeneratedStrings.Personal.Metric.active_energy.text,
+                    SummaryMetric(Modifier.weight(1f), "today_active_energy", GeneratedStrings.Widgets.energy.text,
                         energy?.value?.let { formatTodayAmount(it, 0) + " " + kcal }, ink, personal,
-                        { history("active_energy", 7) }, { retry(TodayCard.Personal) }, energy)
+                        open, { retry(TodayCard.Personal) }, energy)
                 }
             }
             if (personal != null) {
@@ -393,13 +396,11 @@ private fun NutritionCard(
                 Row(Modifier.fillMaxWidth().weight(1f).background(ink.copy(alpha = .08f))) {
                     SummaryMetric(Modifier.weight(1f), "today_steps_value", GeneratedStrings.Personal.Metric.steps.text,
                         metrics?.steps?.value?.let { formatTodayAmount(it, 0) }, ink, personal,
-                        { navigate(if ("activity.read" in state.scopes) FamilyScreen.Activity else FamilyScreen.Personal) },
+                        open,
                         { retry(TodayCard.Personal) }, metrics?.steps, Lucide.route)
                     SummaryMetric(Modifier.weight(1f), "today_weight_value", weightLabel,
                         weight?.value?.let { GeneratedStrings.Today.weightValue(formatTodayAmount(it)).text },
-                        ink, personal, if (weight?.status == "no_data" && "personal.write" in state.scopes) addWeight
-                            else ({ history("weight", 30) }),
-                        { retry(TodayCard.Personal) }, weight, Lucide.scale)
+                        ink, personal, open, { retry(TodayCard.Personal) }, weight, Lucide.scale)
                 }
             }
         }

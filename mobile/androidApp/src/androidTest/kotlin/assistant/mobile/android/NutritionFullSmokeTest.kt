@@ -50,7 +50,8 @@ class NutritionFullSmokeTest {
         click("login_submit")
         awaitTag("screen_Today")
         compose.awaitNativeTabBar(::imeClosed)
-        click("tab_Food")
+        click("today_card_food")
+        click("open_Food")
         awaitTag("screen_Food")
         awaitTag("food_day_${server.nutrition.date}")
     }

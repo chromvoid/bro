@@ -15,6 +15,7 @@ internal fun FoodScreen(
     onOpenStats: () -> Unit,
     initialDate: String? = null,
     openAdd: Boolean = false,
+    onAddClosed: () -> Unit = {},
     scroll: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
@@ -23,6 +24,6 @@ internal fun FoodScreen(
         topBar = { NativeTopBar(it) },
         addTopBar = { title, back -> FoodAddTopBar(title, back) },
         consumeReselect = LocalScreenChrome.current.consumeReselect,
-        initialDate = initialDate, openAdd = openAdd, scroll = scroll, modifier = modifier,
+        initialDate = initialDate, openAdd = openAdd, onAddClosed = onAddClosed, scroll = scroll, modifier = modifier,
     )
 }

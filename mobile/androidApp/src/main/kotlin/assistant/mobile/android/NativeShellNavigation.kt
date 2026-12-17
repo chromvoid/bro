@@ -180,7 +180,7 @@ internal class FirstSceneDraw(destination: Destination) {
 private val NavigationTarget.icon: Int
     get() = when (screen) {
         FamilyScreen.Today -> DesignR.drawable.lucide_house
-        FamilyScreen.Food -> DesignR.drawable.lucide_utensils
+        FamilyScreen.Health -> DesignR.drawable.lucide_dumbbell
         FamilyScreen.Tasks -> DesignR.drawable.lucide_list_todo
         FamilyScreen.Assistant -> DesignR.drawable.lucide_message_circle
         FamilyScreen.Timers -> DesignR.drawable.lucide_timer

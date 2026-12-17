@@ -3,6 +3,7 @@ package assistant.mobile.ui
 import androidx.navigation3.runtime.NavKey
 import assistant.mobile.core.notifications.NotificationDestination
 import assistant.mobile.core.tasks.TaskState
+import assistant.mobile.core.today.healthScopes
 import kotlinx.serialization.Serializable
 
 /** Only route arguments are saved. The session and pending commands stay in the host. */
@@ -64,6 +65,7 @@ sealed interface Destination : NavKey {
 enum class FamilyScreen {
     Today,
     Assistant,
+    Health,
     Food,
     FoodStats,
     Tasks,
@@ -137,12 +139,12 @@ fun FamilyScreen.children(): List<FamilyScreen> = when (this) {
 }
 
 data class NavigationTarget(val screen: FamilyScreen, val scope: String? = null) {
-    fun availableTo(scopes: List<String>) = scope == null || scope in scopes
+    fun availableTo(scopes: List<String>) = if (screen == FamilyScreen.Health)
+        healthScopes.any { it in scopes } else scope == null || scope in scopes
 }
 
 val primaryNavigation = listOf(
     NavigationTarget(FamilyScreen.Today),
-    NavigationTarget(FamilyScreen.Food, "nutrition.read"),
     NavigationTarget(FamilyScreen.Tasks, "tasks.read"),
     NavigationTarget(FamilyScreen.Assistant),
 )
@@ -151,8 +153,7 @@ val secondaryNavigation = listOf(
     NavigationTarget(FamilyScreen.Timers, "timers.read"),
     NavigationTarget(FamilyScreen.Recordings, "session.control"),
     NavigationTarget(FamilyScreen.Circle),
-    NavigationTarget(FamilyScreen.Activity, "activity.read"),
-    NavigationTarget(FamilyScreen.Personal, "personal.read"),
+    NavigationTarget(FamilyScreen.Health),
     NavigationTarget(FamilyScreen.Places, "places.read"),
     NavigationTarget(FamilyScreen.Settings),
 )
@@ -161,12 +162,12 @@ val secondaryNavigation = listOf(
 fun Destination.primarySection(): FamilyScreen? = when (this) {
     is Destination.Section -> when (screen) {
         FamilyScreen.Today -> FamilyScreen.Today
-        FamilyScreen.Food, FamilyScreen.FoodStats -> FamilyScreen.Food
+        FamilyScreen.Food, FamilyScreen.FoodStats -> FamilyScreen.Today
         FamilyScreen.Tasks -> FamilyScreen.Tasks
         FamilyScreen.Assistant -> FamilyScreen.Assistant
         else -> null
     }
-    is Destination.FoodDay -> FamilyScreen.Food
+    is Destination.FoodDay -> FamilyScreen.Today
     is Destination.TaskList -> FamilyScreen.Tasks
     is Destination.TaskNew -> FamilyScreen.Tasks
     is Destination.AssistantEntry -> FamilyScreen.Assistant
@@ -179,7 +180,7 @@ fun Destination.primarySection(): FamilyScreen? = when (this) {
 }
 
 fun Destination.isTopLevel(): Boolean = when (this) {
-    is Destination.Section -> primaryNavigation.any { it.screen == screen } || secondaryNavigation.any { it.screen == screen }
+    is Destination.Section -> primaryNavigation.any { it.screen == screen } || secondaryNavigation.any { it.screen == screen && screen != FamilyScreen.Health }
     is Destination.Plugin -> coin == null && screen in pluginTabScreens
     is Destination.AssistantEntry -> true
     is Destination.Detail -> screen == FamilyDetail.AssistantMessage ||
@@ -203,6 +204,18 @@ fun Destination.traceLabel() = when (this) {
 }
 
 fun Destination.availableTo(scopes: List<String>): Boolean {
+    // Account permissions belong to the resource, independently of its owning tab.
+    if (this is Destination.FoodDay) return "nutrition.read" in scopes && (!openAdd || "nutrition.write" in scopes)
+    if (this is Destination.Section) when (screen) {
+        FamilyScreen.Health -> return healthScopes.any { it in scopes }
+        FamilyScreen.Food, FamilyScreen.FoodStats -> return "nutrition.read" in scopes
+        FamilyScreen.Profile, FamilyScreen.PersonalHistory, FamilyScreen.BodyAtlas, FamilyScreen.Sources,
+        FamilyScreen.Goals, FamilyScreen.Personal -> return "personal.read" in scopes
+        FamilyScreen.Activity -> return "activity.read" in scopes
+        else -> Unit
+    }
+    if (this is Destination.PersonalEntry && openWeight && "personal.write" !in scopes) return false
+    if (this is Destination.ActivityEntry && newSession && "activity.write" !in scopes) return false
     val section = primarySection() ?: when (this) {
         is Destination.Section -> screen
         is Destination.PersonalEntry, is Destination.PersonalHistory -> FamilyScreen.Personal
@@ -217,6 +230,8 @@ fun Destination.availableTo(scopes: List<String>): Boolean {
         }
         else -> null
     }
+    if (section == FamilyScreen.Personal) return "personal.read" in scopes
+    if (section == FamilyScreen.Activity) return "activity.read" in scopes
     val required = (primaryNavigation + secondaryNavigation).firstOrNull { it.screen == section }?.scope
     return required == null || required in scopes
 }
@@ -256,7 +271,7 @@ fun NotificationDestination.nativeDestination(): Destination = when (this) {
     is NotificationDestination.Screen -> {
         val direct = mapOf(
             "/today" to FamilyScreen.Today, "/assistant" to FamilyScreen.Assistant,
-            "/tasks" to FamilyScreen.Tasks, "/food" to FamilyScreen.Food, "/food/stats" to FamilyScreen.FoodStats,
+            "/tasks" to FamilyScreen.Tasks, "/health" to FamilyScreen.Health, "/food" to FamilyScreen.Food, "/food/stats" to FamilyScreen.FoodStats,
             "/personal" to FamilyScreen.Personal, "/personal/history" to FamilyScreen.PersonalHistory,
             "/personal/profile" to FamilyScreen.Profile, "/personal/goals" to FamilyScreen.Goals,
             "/personal/sources" to FamilyScreen.Sources, "/circle" to FamilyScreen.Circle,
