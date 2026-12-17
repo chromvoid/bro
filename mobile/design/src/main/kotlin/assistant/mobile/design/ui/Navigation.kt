@@ -1,26 +1,15 @@
 package assistant.mobile.design.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import assistant.mobile.design.R as DesignR
 
 /** A destination and its optional icon, description and test tag. */
 data class NavigationItem(
@@ -42,37 +31,14 @@ fun NavigationRow(
     supportingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .then(if (testTag == null) Modifier else Modifier.testTag(testTag)),
-        headlineContent = {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-        },
-        supportingContent = supporting?.let { text ->
-            {
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = supportingColor)
-            }
-        },
-        leadingContent = icon?.let { drawable ->
-            {
-                Icon(
-                    painter = painterResource(drawable),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        trailingContent = {
-            Icon(
-                painter = painterResource(DesignR.drawable.lucide_chevron_right),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    NavigationRow(
+        icon = icon?.let { painterResource(it) },
+        title = title,
+        supporting = supporting,
+        onClick = onClick,
+        testTag = testTag,
+        supportingColor = supportingColor,
+        modifier = modifier,
     )
 }
 
