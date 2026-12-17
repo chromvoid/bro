@@ -133,10 +133,10 @@ class PersonalHistoryController(
         refresh()
     }
 
-    suspend fun selectPeriod(period: Int) {
+    suspend fun selectPeriod(period: Int, endDay: String? = null) {
         require(period in PERSONAL_HISTORY_PERIODS)
         val lease = boundLease ?: return
-        change(lease) { withRange(period = period) }
+        change(lease) { withRange(period = period, end = endDay?.let { minOf(today, LocalDate.parse(it).toString()) } ?: end) }
         detailGeneration++
         refresh()
     }

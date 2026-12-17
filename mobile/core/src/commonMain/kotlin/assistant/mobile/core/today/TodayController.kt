@@ -45,6 +45,7 @@ class TodayController(
     private val monotonicMs: () -> Long = monotonicMillisClock(),
     private val compute: CoroutineDispatcher,
 ) {
+    val health = HealthController(sessions, http, compute, clockMs)
     private val mutableState = MutableStateFlow<TodayState?>(null)
     val state: StateFlow<TodayState?> = mutableState.asStateFlow()
     private val visible = MutableStateFlow(false)
@@ -104,6 +105,7 @@ class TodayController(
 
     /** Invalidations only reread the domains named by the shared SSE owner. */
     suspend fun invalidate(invalidation: EventInvalidation) {
+        health.invalidate(invalidation)
         val cards = when (invalidation) {
             EventInvalidation.All -> TodayCard.entries.toSet()
             is EventInvalidation.Domains -> invalidation.values.flatMap { domain ->

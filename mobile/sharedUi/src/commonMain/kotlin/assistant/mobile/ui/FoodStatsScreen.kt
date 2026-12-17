@@ -343,7 +343,7 @@ private fun FoodStatsSection(title: String, tag: String, content: @Composable Co
 }
 
 @Composable
-private fun statsTotalLabel(total: FoodTotal?, fraction: Int, locale: String): String = when {
+internal fun statsTotalLabel(total: FoodTotal?, fraction: Int, locale: String): String = when {
     total == null || total.unknown -> GeneratedStrings.Food.noData.text
     !total.complete -> GeneratedStrings.Food.atLeast.text + " " + formatFoodAmount(total.known, fraction, locale)
     else -> formatFoodAmount(total.known, fraction, locale)

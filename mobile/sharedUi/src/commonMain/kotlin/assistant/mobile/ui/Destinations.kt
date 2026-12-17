@@ -47,7 +47,7 @@ sealed interface Destination : NavKey {
 
     @Serializable
     data class PersonalHistory(val metric: String? = null, val resultId: String? = null,
-        val period: Int? = null) : Destination
+        val period: Int? = null, val endDay: String? = null) : Destination
 
     @Serializable
     data class Plugin(val installation: String, val screen: String = "home", val coin: String? = null) : Destination

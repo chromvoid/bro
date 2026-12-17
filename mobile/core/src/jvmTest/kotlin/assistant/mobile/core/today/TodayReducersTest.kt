@@ -12,6 +12,19 @@ import kotlin.time.Instant
 
 class TodayReducersTest {
     @Test
+    fun rollingPeriodsKeepMissingDaysAndNeverCombineRawSources() {
+        val week = HealthRange("2026-01-03", 7)
+        assertEquals("2025-12-28", week.start)
+        assertEquals("2024-02-01", HealthRange("2024-03-01", 30).start)
+        val steps = assistant.mobile.core.personal.PersonalMetric("steps", "available", "1250", "steps")
+        val series = week.personalSeries(listOf(
+            assistant.mobile.core.personal.PersonalResolvedDay(week.start, steps.copy(status = "conflict")),
+            assistant.mobile.core.personal.PersonalResolvedDay(week.end, steps),
+        ), "steps")
+        assertEquals(listOf(null, null, null, null, null, null, 1250.0), series.values)
+    }
+
+    @Test
     fun widgetOrderSurvivesRestartAndIsPrivateToEachAccountOriginAndSurface() {
         val disk = mutableMapOf<String, String>()
         val user = AccountNamespace("test", "https://one.example", "a")

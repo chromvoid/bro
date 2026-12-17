@@ -63,6 +63,7 @@ internal fun PersonalHistoryScreen(
     initialMetric: String? = null,
     initialResultId: String? = null,
     initialPeriod: Int? = null,
+    initialEnd: String? = null,
     bodyPresentation: BodyPresentationController? = null,
     bodyAssets: AndroidBodyAssetRepository? = null,
     onOpenProfile: () -> Unit = {},
@@ -89,7 +90,7 @@ internal fun PersonalHistoryScreen(
     LaunchedEffect(state?.namespace, initialPeriod, initialPeriodApplied) {
         if (state?.canRead == true && !initialPeriodApplied && initialPeriod in PERSONAL_HISTORY_PERIODS) {
             initialPeriodApplied = true
-            controller.selectPeriod(requireNotNull(initialPeriod))
+            controller.selectPeriod(requireNotNull(initialPeriod), initialEnd)
         }
     }
     val current = state

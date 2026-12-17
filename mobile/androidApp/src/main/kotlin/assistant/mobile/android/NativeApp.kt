@@ -590,6 +590,7 @@ private fun AppShell(
                         )
                     }
                     FamilyScreen.Health -> HealthScreen(
+                        today.health, lease, rememberWidgets(lease.namespace), identity?.timezone ?: "UTC",
                         scopes = identity?.scopes.orEmpty(), open = navigation::push, topBar = { NativeTopBar(it) })
                     FamilyScreen.Settings -> SettingsScreen(
                         settings, sessions, auth, navigate,
@@ -739,7 +740,7 @@ private fun AppShell(
             is Destination.PersonalHistory -> {
                 PersonalHistoryScreen(personalHistory, lease, onBack = goBack,
                     initialMetric = destination.metric, initialResultId = destination.resultId,
-                    initialPeriod = destination.period, bodyPresentation = bodyPresentation, bodyAssets = bodyAssets,
+                    initialPeriod = destination.period, initialEnd = destination.endDay, bodyPresentation = bodyPresentation, bodyAssets = bodyAssets,
                     onOpenProfile = { navigation.push(Destination.Section(FamilyScreen.Profile)) })
             }
             is Destination.Plugin -> {
