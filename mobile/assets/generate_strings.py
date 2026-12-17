@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate common Kotlin keys and Android resources from the mobile catalog."""
+"""Generate typed Kotlin messages and Android resources from the mobile catalog."""
 from __future__ import annotations
 
 import argparse
@@ -177,13 +177,20 @@ def kotlin_identifier(name: str, object_name: bool = False) -> str:
     return '`' + name + '`'
 
 
+def kotlin_form(form: list[tuple[str, str]]) -> str:
+    # Each argument is inserted once per occurrence, never parsed as more message syntax.
+    parts = [kotlin_identifier(value) if kind == 'parameter' else kotlin_string(value)
+             for kind, value in form if value]
+    return ' + '.join(parts) or '""'
+
+
 def common_kotlin(messages: dict[str, tuple[list, list[str]]]) -> str:
     lines = [f'// {GENERATED}', 'package assistant.mobile.core', '', 'import kotlin.math.abs',
              'import kotlin.math.floor', '',
              'data class StringKey(', '    val webKey: String,', '    val resourceName: String,',
              '    val parameters: List<String>,', '    val pluralForms: Int,', ')', '',
              '/** Placeholder values are caller-formatted text, never guessed numeric types. */',
-             'data class LocalizedString(', '    val key: StringKey,',
+             'data class LocalizedString(', '    val key: StringKey,', '    val text: String,',
              '    val arguments: List<String> = emptyList(),', '    val quantity: Double? = null,', ')', '',
              '/** Same choice semantics as russianPlural in web/src/i18n.ts, including explicit zero. */',
              'object RussianPlural {', '    fun index(choice: Double, forms: Int): Int {',
@@ -202,7 +209,7 @@ def common_kotlin(messages: dict[str, tuple[list, list[str]]]) -> str:
              '            rounded % 10.0 == 1.0 && rounded % 100.0 != 11.0 -> 0',
              '            rounded % 10.0 in 2.0..4.0 && rounded % 100.0 !in 12.0..14.0 -> 1',
              '            else -> 2', '        }', '        return category + if (forms == 4) 1 else 0',
-             '    }', '}', '', '/** Every leaf of the effective web tree, including indexed array entries. */',
+             '    }', '}', '', '/** Every leaf of the mobile catalog, including indexed array entries. */',
              'object GeneratedStrings {']
     tree = {}
     for key in messages:
@@ -229,6 +236,14 @@ def common_kotlin(messages: dict[str, tuple[list, list[str]]]) -> str:
             lines.append(f'{indent}{signature} LocalizedString(')
             placeholders = 'listOf(' + ', '.join(map(kotlin_string, parameters)) + ')' if parameters else 'emptyList()'
             lines.append(f'{indent}    key = StringKey({kotlin_string(value)}, {kotlin_string(resource_name(value))}, {placeholders}, {len(forms)}),')
+            if len(forms) == 1:
+                lines.append(f'{indent}    text = {kotlin_form(forms[0])},')
+            else:
+                lines.append(f'{indent}    text = when (RussianPlural.index(quantity, {len(forms)})) {{')
+                for index, form in enumerate(forms[:-1]):
+                    lines.append(f'{indent}        {index} -> {kotlin_form(form)}')
+                lines.append(f'{indent}        else -> {kotlin_form(forms[-1])}')
+                lines.append(f'{indent}    }},')
             if parameters:
                 lines.append(f'{indent}    arguments = listOf(' + ', '.join(map(kotlin_identifier, parameters)) + '),')
             if len(forms) > 1:

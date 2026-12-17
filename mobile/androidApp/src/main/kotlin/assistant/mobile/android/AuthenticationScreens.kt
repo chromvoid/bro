@@ -41,7 +41,7 @@ internal fun AuthenticationScreen(
     val wait = retrySeconds(state.retryAtMillis)
     AuthenticationForm(
         auth, state, wait, pendingDeletion, onOpenDeletion, onInvite, onOwnServer,
-        localized = { localized(it) }, modifier = modifier,
+        modifier = modifier,
     ) { enabled -> SelectedServerRow(serverName, serverHost, onChangeServer, enabled) }
 }
 

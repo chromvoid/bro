@@ -42,7 +42,6 @@ import assistant.mobile.core.AuthLinkKind
 import assistant.mobile.core.AuthMode
 import assistant.mobile.core.AuthState
 import assistant.mobile.core.GeneratedStrings
-import assistant.mobile.core.LocalizedString
 import assistant.mobile.design.ui.Spacing
 import kotlinx.coroutines.launch
 
@@ -55,7 +54,6 @@ fun AuthenticationForm(
     onOpenDeletion: () -> Unit,
     onInvite: () -> Unit,
     onOwnServer: () -> Unit,
-    localized: @Composable (LocalizedString) -> String,
     modifier: Modifier = Modifier,
     selectedServer: @Composable (enabled: Boolean) -> Unit,
 ) {
@@ -86,85 +84,85 @@ fun AuthenticationForm(
         ) {
             if (state.mode == AuthMode.SignIn) selectedServer(!state.busy)
             if (pendingDeletion) TextButton(onClick = onOpenDeletion, modifier = Modifier.testTag("login_deletion")) {
-                Text(localized(GeneratedStrings.AccountDeletion.check))
+                Text(GeneratedStrings.AccountDeletion.check.text)
             }
             when (state.mode) {
                 AuthMode.SignIn -> {
-                    ScreenTitle(localized(GeneratedStrings.Auth.welcomeBack))
-                    Text(localized(GeneratedStrings.Auth.signInHint))
+                    ScreenTitle(GeneratedStrings.Auth.welcomeBack.text)
+                    Text(GeneratedStrings.Auth.signInHint.text)
                     if (state.expired) {
-                        Text(localized(GeneratedStrings.Auth.expiredTitle), style = MaterialTheme.typography.titleMedium)
-                        FormMessage(localized(GeneratedStrings.Auth.expiredText), "auth_expired")
+                        Text(GeneratedStrings.Auth.expiredTitle.text, style = MaterialTheme.typography.titleMedium)
+                        FormMessage(GeneratedStrings.Auth.expiredText.text, "auth_expired")
                     }
-                    AuthTextField(state.login, auth::updateLogin, localized(GeneratedStrings.Auth.login), "login_login",
-                        enabled = !state.busy, error = state.fieldErrors[AuthField.Login]?.let { localized(it) })
-                    PasswordField(password, { password = it }, localized(GeneratedStrings.Auth.password), "login_password",
+                    AuthTextField(state.login, auth::updateLogin, GeneratedStrings.Auth.login.text, "login_login",
+                        enabled = !state.busy, error = state.fieldErrors[AuthField.Login]?.text)
+                    PasswordField(password, { password = it }, GeneratedStrings.Auth.password.text, "login_password",
                         enabled = !state.busy, onDone = { if (!state.busy && wait == 0L && password.isNotEmpty()) submit() })
-                    state.error?.let { FormMessage(localized(it), "auth_error", error = true) }
-                    if (wait > 0) FormMessage(localized(GeneratedStrings.Auth.pauseText(wait.toString())), "auth_retry")
+                    state.error?.let { FormMessage(it.text, "auth_error", error = true) }
+                    if (wait > 0) FormMessage(GeneratedStrings.Auth.pauseText(wait.toString()).text, "auth_retry")
                     Button(
                         onClick = submit,
                         enabled = !state.busy && wait == 0L && state.login.isNotBlank() && password.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("login_submit"),
-                    ) { Text(localized(if (state.busy) GeneratedStrings.Auth.signingIn else GeneratedStrings.Auth.signIn)) }
+                    ) { Text((if (state.busy) GeneratedStrings.Auth.signingIn else GeneratedStrings.Auth.signIn).text) }
                     TextButton(onClick = auth::showRestore, modifier = Modifier.heightIn(min = 48.dp).testTag("login_restore")) {
-                        Text(localized(GeneratedStrings.Auth.forgot))
+                        Text(GeneratedStrings.Auth.forgot.text)
                     }
                     OutlinedButton(onClick = onInvite, enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("login_invite")) {
-                        Text(localized(GeneratedStrings.NativeServer.inviteTitle),
+                        Text(GeneratedStrings.NativeServer.inviteTitle.text,
                             modifier = Modifier.fillMaxWidth().wrapContentHeight(), textAlign = TextAlign.Center)
                     }
                     OutlinedButton(onClick = onOwnServer, enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("login_own_server")) {
-                        Text(localized(GeneratedStrings.NativeServer.ownTitle),
+                        Text(GeneratedStrings.NativeServer.ownTitle.text,
                             modifier = Modifier.fillMaxWidth().wrapContentHeight(), textAlign = TextAlign.Center)
                     }
                 }
                 AuthMode.Restore -> {
-                    ScreenTitle(localized(GeneratedStrings.Auth.restoreTitle))
-                    Text(localized(GeneratedStrings.Auth.restoreText))
-                    Text(localized(GeneratedStrings.Auth.restoreLink))
+                    ScreenTitle(GeneratedStrings.Auth.restoreTitle.text)
+                    Text(GeneratedStrings.Auth.restoreText.text)
+                    Text(GeneratedStrings.Auth.restoreLink.text)
                     Button(onClick = auth::showSignIn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(localized(GeneratedStrings.Auth.backToSignIn))
+                        Text(GeneratedStrings.Auth.backToSignIn.text)
                     }
                 }
                 AuthMode.LinkExpired -> {
-                    ScreenTitle(localized(GeneratedStrings.Auth.linkExpiredTitle))
-                    FormMessage(localized(GeneratedStrings.Auth.linkExpiredText), "status_message")
+                    ScreenTitle(GeneratedStrings.Auth.linkExpiredTitle.text)
+                    FormMessage(GeneratedStrings.Auth.linkExpiredText.text, "status_message")
                     Button(onClick = auth::showSignIn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(localized(GeneratedStrings.Auth.backToSignIn))
+                        Text(GeneratedStrings.Auth.backToSignIn.text)
                     }
                 }
                 AuthMode.Redeem -> {
-                    ScreenTitle(localized(if (invite) GeneratedStrings.Auth.inviteTitle else GeneratedStrings.Auth.resetTitle))
-                    Text(localized(if (invite) GeneratedStrings.Auth.inviteHint else GeneratedStrings.Auth.resetHint))
+                    ScreenTitle((if (invite) GeneratedStrings.Auth.inviteTitle else GeneratedStrings.Auth.resetTitle).text)
+                    Text((if (invite) GeneratedStrings.Auth.inviteHint else GeneratedStrings.Auth.resetHint).text)
                     if (invite) {
-                        AuthTextField(state.name, auth::updateName, localized(GeneratedStrings.Auth.name), "redeem_name",
-                            enabled = !state.busy, error = state.fieldErrors[AuthField.Name]?.let { localized(it) })
-                        AuthTextField(state.login, auth::updateLogin, localized(GeneratedStrings.Auth.login), "redeem_login",
-                            enabled = !state.busy, error = state.fieldErrors[AuthField.Login]?.let { localized(it) })
-                        Text(localized(GeneratedStrings.Auth.loginRule), style = MaterialTheme.typography.bodySmall)
+                        AuthTextField(state.name, auth::updateName, GeneratedStrings.Auth.name.text, "redeem_name",
+                            enabled = !state.busy, error = state.fieldErrors[AuthField.Name]?.text)
+                        AuthTextField(state.login, auth::updateLogin, GeneratedStrings.Auth.login.text, "redeem_login",
+                            enabled = !state.busy, error = state.fieldErrors[AuthField.Login]?.text)
+                        Text(GeneratedStrings.Auth.loginRule.text, style = MaterialTheme.typography.bodySmall)
                     }
-                    PasswordField(password, { password = it }, localized(GeneratedStrings.Auth.newPassword), "redeem_password",
-                        enabled = !state.busy, error = state.fieldErrors[AuthField.Password]?.let { localized(it) })
-                    Text(localized(GeneratedStrings.Auth.passwordRule("12")), style = MaterialTheme.typography.bodySmall)
-                    PasswordField(repeat, { repeat = it }, localized(GeneratedStrings.Auth.repeatPassword), "redeem_repeat",
-                        enabled = !state.busy, error = state.fieldErrors[AuthField.Repeat]?.let { localized(it) })
+                    PasswordField(password, { password = it }, GeneratedStrings.Auth.newPassword.text, "redeem_password",
+                        enabled = !state.busy, error = state.fieldErrors[AuthField.Password]?.text)
+                    Text(GeneratedStrings.Auth.passwordRule("12").text, style = MaterialTheme.typography.bodySmall)
+                    PasswordField(repeat, { repeat = it }, GeneratedStrings.Auth.repeatPassword.text, "redeem_repeat",
+                        enabled = !state.busy, error = state.fieldErrors[AuthField.Repeat]?.text)
                     if (invite) {
-                        AuthTextField(state.timezone, auth::updateTimezone, localized(GeneratedStrings.Auth.timezone), "redeem_timezone",
-                            enabled = !state.busy, error = state.fieldErrors[AuthField.Timezone]?.let { localized(it) })
-                        Text(localized(GeneratedStrings.Auth.timezoneHint), style = MaterialTheme.typography.bodySmall)
+                        AuthTextField(state.timezone, auth::updateTimezone, GeneratedStrings.Auth.timezone.text, "redeem_timezone",
+                            enabled = !state.busy, error = state.fieldErrors[AuthField.Timezone]?.text)
+                        Text(GeneratedStrings.Auth.timezoneHint.text, style = MaterialTheme.typography.bodySmall)
                     }
-                    state.error?.let { FormMessage(localized(it), "auth_error", error = true) }
-                    if (wait > 0) FormMessage(localized(GeneratedStrings.Auth.pauseText(wait.toString())), "auth_retry")
+                    state.error?.let { FormMessage(it.text, "auth_error", error = true) }
+                    if (wait > 0) FormMessage(GeneratedStrings.Auth.pauseText(wait.toString()).text, "auth_retry")
                     Button(onClick = submit, enabled = !state.busy && wait == 0L && password.isNotEmpty() && repeat.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("redeem_submit")) {
-                        Text(localized(if (invite) GeneratedStrings.Auth.acceptInvite else GeneratedStrings.Auth.savePassword))
+                        Text((if (invite) GeneratedStrings.Auth.acceptInvite else GeneratedStrings.Auth.savePassword).text)
                     }
-                    Text(localized(GeneratedStrings.Auth.oneTimeLink), style = MaterialTheme.typography.bodySmall)
+                    Text(GeneratedStrings.Auth.oneTimeLink.text, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = auth::showSignIn, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(localized(GeneratedStrings.Auth.backToSignIn))
+                        Text(GeneratedStrings.Auth.backToSignIn.text)
                     }
                 }
             }
