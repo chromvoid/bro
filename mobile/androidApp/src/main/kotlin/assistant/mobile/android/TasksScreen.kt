@@ -77,6 +77,10 @@ import assistant.mobile.design.ui.ActionIconButton
 import assistant.mobile.design.ui.AppCardSurface
 import assistant.mobile.design.ui.ProgressBar
 import assistant.mobile.design.ui.Spacing
+import assistant.mobile.ui.TaskFilterSummary
+import assistant.mobile.ui.TaskFiltersSheet
+import assistant.mobile.ui.TaskPlaces
+import assistant.mobile.ui.TaskViews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -455,14 +459,6 @@ internal fun TaskCheck(checked: Boolean, label: Int, tag: String, onChange: (Boo
     }
 }
 
-internal fun taskViewLabel(view: TaskView): Int = when (view) {
-    TaskView.Today -> DesignR.string.tasks_views_today
-    TaskView.Upcoming -> DesignR.string.tasks_views_upcoming
-    TaskView.Open -> DesignR.string.tasks_views_open
-    TaskView.Done -> DesignR.string.tasks_views_done
-    TaskView.Trash -> DesignR.string.tasks_views_trash
-    TaskView.All -> DesignR.string.tasks_views_all
-}
 internal fun taskEmptyLabel(view: TaskView): Int = when (view) {
     TaskView.Today -> DesignR.string.tasks_empty_today
     TaskView.Upcoming -> DesignR.string.tasks_empty_upcoming
@@ -470,10 +466,4 @@ internal fun taskEmptyLabel(view: TaskView): Int = when (view) {
     TaskView.Done -> DesignR.string.tasks_empty_done
     TaskView.Trash -> DesignR.string.tasks_empty_trash
     TaskView.All -> DesignR.string.tasks_empty_all
-}
-internal fun taskSortLabel(sort: TaskSort): Int = when (sort) {
-    TaskSort.Priority -> DesignR.string.tasks_sorts_priority
-    TaskSort.Due -> DesignR.string.tasks_sorts_due
-    TaskSort.Created -> DesignR.string.tasks_sorts_created
-    TaskSort.Manual -> DesignR.string.tasks_sorts_manual
 }

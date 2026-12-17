@@ -69,6 +69,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import assistant.mobile.core.NativeIdentity
 import assistant.mobile.core.ThemePreference
+import assistant.mobile.design.Lucide
 import assistant.mobile.design.R as DesignR
 import assistant.mobile.design.navigationBarContainer
 import assistant.mobile.design.ui.NavigationMotion
@@ -356,9 +357,9 @@ internal fun NativeProfileSheet(
                     label = { themeLabels.getValue(it) },
                     icon = {
                         when (it) {
-                            ThemePreference.System -> DesignR.drawable.lucide_monitor
-                            ThemePreference.Light -> DesignR.drawable.lucide_sun
-                            ThemePreference.Dark -> DesignR.drawable.lucide_moon
+                            ThemePreference.System -> Lucide.monitor
+                            ThemePreference.Light -> Lucide.sun
+                            ThemePreference.Dark -> Lucide.moon
                         }
                     },
                     testTag = "profile_theme",

@@ -1,4 +1,4 @@
-package assistant.mobile.android
+package assistant.mobile.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,10 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import assistant.mobile.core.GeneratedStrings
 import assistant.mobile.core.tasks.TaskFilters
 import assistant.mobile.core.tasks.TaskLayout
 import assistant.mobile.core.tasks.TaskList
@@ -59,14 +59,14 @@ import assistant.mobile.core.tasks.TaskSelection
 import assistant.mobile.core.tasks.TaskSort
 import assistant.mobile.core.tasks.TaskView
 import assistant.mobile.core.tasks.TasksState
+import assistant.mobile.design.Lucide
 import assistant.mobile.design.ui.ActionIconButton
 import assistant.mobile.design.ui.CardTitle
 import assistant.mobile.design.ui.SegmentedChoice
 import assistant.mobile.design.ui.Spacing
-import assistant.mobile.design.R as DesignR
 
 @Composable
-internal fun TaskPlaces(
+fun TaskPlaces(
     state: TasksState,
     onSelect: (TaskSelection) -> Unit,
     onNewProject: () -> Unit,
@@ -82,11 +82,11 @@ internal fun TaskPlaces(
     val active = own.filter { it.isProject && it.projectState == "active" } + own.filter { !it.isProject }
     val finished = own.filter { it.isProject && it.projectState != "active" }
     var expanded by remember { mutableStateOf(false) }
-    @Composable fun scopeLabel(scope: TaskScope) = stringResource(when (scope) {
-        TaskScope.All -> DesignR.string.tasks_places_all
-        TaskScope.Assigned -> DesignR.string.tasks_places_assigned
-        TaskScope.Personal -> DesignR.string.tasks_places_personal
-    })
+    fun scopeLabel(scope: TaskScope) = when (scope) {
+        TaskScope.All -> GeneratedStrings.Tasks.Places.all.text
+        TaskScope.Assigned -> GeneratedStrings.Tasks.Places.assigned.text
+        TaskScope.Personal -> GeneratedStrings.Tasks.Places.personal.text
+    }
     fun selectList(list: TaskList) = onSelect(selection.copy(
         listId = list.id, scope = TaskScope.All, view = TaskView.Open, filters = TaskFilters(),
         sort = if (list.isProject) TaskSort.Manual else TaskSort.Due,
@@ -97,7 +97,7 @@ internal fun TaskPlaces(
             TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("tasks_places")) {
                 Text(currentList?.name ?: scopeLabel(selection.scope), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                TaskControlIcon(DesignR.drawable.lucide_chevron_down, Modifier.padding(start = Spacing.xs))
+                TaskControlIcon(Lucide.chevronDown, Modifier.padding(start = Spacing.xs))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 scopes.forEach { scope ->
@@ -111,7 +111,7 @@ internal fun TaskPlaces(
                 for (group in listOf(active, finished)) {
                     if (group.isEmpty()) continue
                     HorizontalDivider()
-                    if (group === finished) Text(stringResource(DesignR.string.tasks_places_finished),
+                    if (group === finished) Text(GeneratedStrings.Tasks.Places.finished.text,
                         style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(Spacing.m))
                     group.forEach { list ->
                         DropdownMenuItem(text = { Text(list.name) }, onClick = { expanded = false; selectList(list) },
@@ -119,8 +119,8 @@ internal fun TaskPlaces(
                     }
                 }
                 if (state.canWrite) DropdownMenuItem(
-                    text = { Text(stringResource(DesignR.string.tasks_new_project)) },
-                    leadingIcon = { TaskControlIcon(DesignR.drawable.lucide_plus) },
+                    text = { Text(GeneratedStrings.Tasks.newProject.text) },
+                    leadingIcon = { TaskControlIcon(Lucide.plus) },
                     onClick = { expanded = false; onNewProject() }, modifier = Modifier.testTag("tasks_new_project"))
             }
         }
@@ -129,8 +129,8 @@ internal fun TaskPlaces(
                 if (list.isProject) {
                     val board = selection.layout == TaskLayout.Board
                     ActionIconButton(
-                        icon = if (board) DesignR.drawable.lucide_list else DesignR.drawable.lucide_columns_3,
-                        contentDescription = stringResource(if (board) DesignR.string.tasks_list_view else DesignR.string.tasks_board_view),
+                        icon = if (board) Lucide.list else Lucide.columns3,
+                        contentDescription = if (board) GeneratedStrings.Tasks.listView.text else GeneratedStrings.Tasks.boardView.text,
                         onClick = { onSelect(selection.copy(layout = if (board) TaskLayout.List else TaskLayout.Board, view = TaskView.Open)) },
                         testTag = if (board) "tasks_layout_list" else "tasks_layout_board",
                     )
@@ -152,8 +152,8 @@ private fun TaskListActions(
     var expanded by remember(list.id) { mutableStateOf(false) }
     Box {
         ActionIconButton(
-            icon = DesignR.drawable.lucide_ellipsis,
-            contentDescription = stringResource(DesignR.string.tasks_list_actions),
+            icon = Lucide.ellipsis,
+            contentDescription = GeneratedStrings.Tasks.listActions.text,
             onClick = { expanded = true },
             testTag = "tasks_list_actions",
         )
@@ -162,13 +162,13 @@ private fun TaskListActions(
             if (list.effective == "manage" && list.personalUserId == null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 DropdownMenuItem(
-                    text = { Text(stringResource(DesignR.string.tasks_project_settings)) },
+                    text = { Text(GeneratedStrings.Tasks.projectSettings.text) },
                     onClick = { expanded = false; onEditProject(list) },
                     modifier = Modifier.testTag("tasks_project_settings"),
                 )
             }
             if (list.spaceId != null && list.effective == "manage" && onListAccess != null) DropdownMenuItem(
-                text = { Text(stringResource(DesignR.string.circle_list_access)) },
+                text = { Text(GeneratedStrings.Circle.listAccess.text) },
                 onClick = { expanded = false; onListAccess(list.id) },
                 modifier = Modifier.testTag("list_access"),
             )
@@ -177,13 +177,13 @@ private fun TaskListActions(
 }
 
 @Composable
-internal fun TaskViews(state: TasksState, onSelect: (TaskSelection) -> Unit) {
+fun TaskViews(state: TasksState, onSelect: (TaskSelection) -> Unit) {
     val selection = state.selection
     val quickViews = listOf(TaskView.Open, TaskView.Today, TaskView.Done)
     val quickLabels = mapOf(
-        TaskView.Today to stringResource(DesignR.string.tasks_quick_views_today),
-        TaskView.Done to stringResource(DesignR.string.tasks_states_done),
-        TaskView.Open to stringResource(DesignR.string.tasks_quick_views_open),
+        TaskView.Today to GeneratedStrings.Tasks.QuickViews.today.text,
+        TaskView.Done to GeneratedStrings.Tasks.States.done.text,
+        TaskView.Open to GeneratedStrings.Tasks.QuickViews.open.text,
     )
     val otherView = selection.view.takeUnless { it in quickViews }
     var expanded by remember { mutableStateOf(false) }
@@ -202,18 +202,18 @@ internal fun TaskViews(state: TasksState, onSelect: (TaskSelection) -> Unit) {
             )
         }
         Box {
-            val label = stringResource(otherView?.let(::taskViewLabel) ?: DesignR.string.tasks_more_views)
+            val label = otherView?.let(::taskViewLabel) ?: GeneratedStrings.Tasks.moreViews.text
             if (otherView != null) FilledTonalButton(
                 onClick = { expanded = true }, modifier = Modifier.widthIn(max = 148.dp).testTag("tasks_more_views").semantics { selected = true },
             ) {
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                TaskControlIcon(DesignR.drawable.lucide_chevron_down)
-            } else ActionIconButton(DesignR.drawable.lucide_ellipsis, label, onClick = { expanded = true },
+                TaskControlIcon(Lucide.chevronDown)
+            } else ActionIconButton(Lucide.ellipsis, label, onClick = { expanded = true },
                 testTag = "tasks_more_views")
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 listOf(TaskView.Upcoming, TaskView.All, TaskView.Trash).forEach { view ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(taskViewLabel(view))) },
+                        text = { Text(taskViewLabel(view)) },
                         onClick = { expanded = false; onSelect(selection.copy(view = view)) },
                         leadingIcon = { RadioButton(selected = selection.view == view, onClick = null) },
                         modifier = Modifier.testTag("tasks_view_$view").semantics { selected = selection.view == view },
@@ -230,11 +230,11 @@ internal fun TaskViews(state: TasksState, onSelect: (TaskSelection) -> Unit) {
 
 @Composable
 private fun TaskSortMenu(selection: TaskSelection, onSelect: (TaskSelection) -> Unit) {
-    Text(stringResource(DesignR.string.tasks_sort), style = MaterialTheme.typography.labelMedium,
+    Text(GeneratedStrings.Tasks.sort.text, style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
     TaskSort.entries.filter { it != TaskSort.Manual || selection.listId != null }.forEach { sort ->
         DropdownMenuItem(
-            text = { Text(stringResource(taskSortLabel(sort))) },
+            text = { Text(taskSortLabel(sort)) },
             onClick = { onSelect(selection.copy(sort = sort)) },
             leadingIcon = { RadioButton(selected = selection.sort == sort, onClick = null) },
             modifier = Modifier.testTag("tasks_sort_$sort").semantics { selected = selection.sort == sort },
@@ -244,7 +244,7 @@ private fun TaskSortMenu(selection: TaskSelection, onSelect: (TaskSelection) -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TaskFiltersSheet(state: TasksState, onDismiss: () -> Unit, onSelect: (TaskSelection) -> Unit) {
+fun TaskFiltersSheet(state: TasksState, onDismiss: () -> Unit, onSelect: (TaskSelection) -> Unit) {
     val selection = state.selection
     val filters = selection.filters
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -252,24 +252,24 @@ internal fun TaskFiltersSheet(state: TasksState, onDismiss: () -> Unit, onSelect
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.xl).testTag("tasks_filters_sheet"),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            CardTitle(stringResource(DesignR.string.tasks_filters_action))
-            Text(stringResource(DesignR.string.tasks_filters_combine), style = MaterialTheme.typography.bodySmall,
+            CardTitle(GeneratedStrings.Tasks.Filters.action.text)
+            Text(GeneratedStrings.Tasks.Filters.combine.text, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column {
-                TaskFilterCheck(filters.important, DesignR.string.tasks_filters_important, "tasks_filter_important") {
+                TaskFilterCheck(filters.important, GeneratedStrings.Tasks.Filters.important.text, "tasks_filter_important") {
                     onSelect(selection.copy(filters = filters.copy(important = it)))
                 }
-                TaskFilterCheck(filters.overdue, DesignR.string.tasks_filters_overdue, "tasks_filter_overdue") {
+                TaskFilterCheck(filters.overdue, GeneratedStrings.Tasks.Filters.overdue.text, "tasks_filter_overdue") {
                     onSelect(selection.copy(filters = filters.copy(overdue = it)))
                 }
             }
             if (state.lists.data.orEmpty().any { it.id == selection.listId && it.spaceId != null }) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text(stringResource(DesignR.string.tasks_filters_assignee), style = MaterialTheme.typography.labelMedium,
+                Text(GeneratedStrings.Tasks.Filters.assignee.text, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column {
-                    listOf(null to DesignR.string.tasks_filters_assignees_any, "me" to DesignR.string.tasks_filters_assignees_me,
-                        "unassigned" to DesignR.string.tasks_filters_assignees_unassigned).forEach { (value, label) ->
+                    listOf(null to GeneratedStrings.Tasks.Filters.Assignees.any.text, "me" to GeneratedStrings.Tasks.Filters.Assignees.me.text,
+                        "unassigned" to GeneratedStrings.Tasks.Filters.Assignees.unassigned.text).forEach { (value, label) ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                                 selected = filters.assignee == value, role = Role.RadioButton,
@@ -279,14 +279,14 @@ internal fun TaskFiltersSheet(state: TasksState, onDismiss: () -> Unit, onSelect
                             horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                         ) {
                             RadioButton(selected = filters.assignee == value, onClick = null)
-                            Text(stringResource(label))
+                            Text(label)
                         }
                     }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(stringResource(if (filters.completedScope == "all") DesignR.string.tasks_filters_completed_all
-                else DesignR.string.tasks_filters_completed_recent), style = MaterialTheme.typography.bodySmall,
+            Text(if (filters.completedScope == "all") GeneratedStrings.Tasks.Filters.completedAll.text
+                else GeneratedStrings.Tasks.Filters.completedRecent.text, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(
                 onClick = {
@@ -295,32 +295,32 @@ internal fun TaskFiltersSheet(state: TasksState, onDismiss: () -> Unit, onSelect
                 },
                 modifier = Modifier.testTag("tasks_filter_history"),
             ) {
-                Text(stringResource(if (filters.completedScope == "all") DesignR.string.tasks_filters_recent_only
-                    else DesignR.string.tasks_filters_search_all_history))
+                Text(if (filters.completedScope == "all") GeneratedStrings.Tasks.Filters.recentOnly.text
+                    else GeneratedStrings.Tasks.Filters.searchAllHistory.text)
             }
             if (filters.activeCount > 0) OutlinedButton(
                 onClick = { onSelect(selection.copy(filters = TaskFilters())); onDismiss() },
                 modifier = Modifier.testTag("tasks_filter_reset"),
-            ) { Text(stringResource(DesignR.string.tasks_filters_reset)) }
+            ) { Text(GeneratedStrings.Tasks.Filters.reset.text) }
         }
     }
 }
 
 @Composable
-private fun TaskFilterCheck(checked: Boolean, label: Int, tag: String, onChange: (Boolean) -> Unit) {
+private fun TaskFilterCheck(checked: Boolean, label: String, tag: String, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
-        Text(stringResource(label))
+        Text(label)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskFilterSummary(state: TasksState, onSelect: (TaskSelection) -> Unit) {
+fun TaskFilterSummary(state: TasksState, onSelect: (TaskSelection) -> Unit) {
     val selection = state.selection
     val filters = selection.filters
     if (filters.activeCount == 0) return
@@ -329,43 +329,43 @@ internal fun TaskFilterSummary(state: TasksState, onSelect: (TaskSelection) -> U
     val total = if (board) state.board.data?.total else state.page.data?.total
     val pending = if (board) state.board.loading else state.page.loading
     val chips = buildList {
-        if (filters.q.isNotBlank()) add(TaskFilterSummaryChip("q", stringResource(DesignR.string.tasks_filters_query, filters.q), filters.copy(q = "")))
-        if (filters.important) add(TaskFilterSummaryChip("important", stringResource(DesignR.string.tasks_filters_important), filters.copy(important = false)))
-        if (filters.overdue) add(TaskFilterSummaryChip("overdue", stringResource(DesignR.string.tasks_filters_overdue), filters.copy(overdue = false)))
+        if (filters.q.isNotBlank()) add(TaskFilterSummaryChip("q", GeneratedStrings.Tasks.Filters.query(filters.q).text, filters.copy(q = "")))
+        if (filters.important) add(TaskFilterSummaryChip("important", GeneratedStrings.Tasks.Filters.important.text, filters.copy(important = false)))
+        if (filters.overdue) add(TaskFilterSummaryChip("overdue", GeneratedStrings.Tasks.Filters.overdue.text, filters.copy(overdue = false)))
         filters.assignee?.let {
-            add(TaskFilterSummaryChip("assignee", stringResource(if (it == "me") DesignR.string.tasks_filters_assignees_me
-                else DesignR.string.tasks_filters_assignees_unassigned), filters.copy(assignee = null)))
+            add(TaskFilterSummaryChip("assignee", if (it == "me") GeneratedStrings.Tasks.Filters.Assignees.me.text
+                else GeneratedStrings.Tasks.Filters.Assignees.unassigned.text, filters.copy(assignee = null)))
         }
-        if (filters.completedScope == "all") add(TaskFilterSummaryChip("completed_scope", stringResource(DesignR.string.tasks_filters_all_history),
+        if (filters.completedScope == "all") add(TaskFilterSummaryChip("completed_scope", GeneratedStrings.Tasks.Filters.allHistory.text,
             filters.copy(completedScope = "recent")))
     }
-    val summaryLabel = stringResource(DesignR.string.tasks_filters_active)
+    val summaryLabel = GeneratedStrings.Tasks.Filters.active.text
     Column(Modifier.fillMaxWidth().testTag("tasks_filters_summary").semantics { contentDescription = summaryLabel },
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             chips.forEach { chip ->
-                val removeLabel = stringResource(DesignR.string.tasks_filters_remove, chip.label)
+                val removeLabel = GeneratedStrings.Tasks.Filters.remove(chip.label).text
                 InputChip(
                     selected = false,
                     onClick = { onSelect(selection.copy(filters = chip.filters)) },
                     label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = { TaskControlIcon(DesignR.drawable.lucide_x) },
+                    trailingIcon = { TaskControlIcon(Lucide.x) },
                     modifier = Modifier.testTag("tasks_filter_remove_${chip.key}").semantics { contentDescription = removeLabel },
                 )
             }
             TextButton(onClick = { onSelect(selection.copy(filters = TaskFilters())) },
-                modifier = Modifier.testTag("tasks_filters_summary_reset")) { Text(stringResource(DesignR.string.tasks_filters_reset)) }
+                modifier = Modifier.testTag("tasks_filters_summary_reset")) { Text(GeneratedStrings.Tasks.Filters.reset.text) }
         }
-        val result = if (pending || total == null) stringResource(DesignR.string.tasks_filters_updating)
-            else stringResource(DesignR.string.tasks_filters_results, total.toString())
-        Text(result + (project?.let { " · " + stringResource(DesignR.string.tasks_filters_project_scope, it.name) } ?: ""),
+        val result = if (pending || total == null) GeneratedStrings.Tasks.Filters.updating.text
+            else GeneratedStrings.Tasks.Filters.results(total.toString()).text
+        Text(result + (project?.let { " · " + GeneratedStrings.Tasks.Filters.projectScope(it.name).text } ?: ""),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (filters.narrowed && filters.completedScope == "recent") TextButton(
             onClick = { onSelect(wholeHistorySelection(selection)) },
             modifier = Modifier.testTag("tasks_filter_whole_history"),
-        ) { Text(stringResource(DesignR.string.tasks_filters_search_all_history)) }
-        if (!pending && total == 0 && filters.q.isBlank()) Text(stringResource(if (project != null) DesignR.string.tasks_filters_none_in_project else DesignR.string.tasks_filters_none),
+        ) { Text(GeneratedStrings.Tasks.Filters.searchAllHistory.text) }
+        if (!pending && total == 0 && filters.q.isBlank()) Text(if (project != null) GeneratedStrings.Tasks.Filters.noneInProject.text else GeneratedStrings.Tasks.Filters.none.text,
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -378,6 +378,22 @@ private fun wholeHistorySelection(selection: TaskSelection) = selection.copy(
 )
 
 @Composable
-private fun TaskControlIcon(drawable: Int, modifier: Modifier = Modifier) {
-    Icon(painterResource(drawable), contentDescription = null, modifier = modifier.size(18.dp))
+private fun TaskControlIcon(drawable: ImageVector, modifier: Modifier = Modifier) {
+    Icon(drawable, contentDescription = null, modifier = modifier.size(18.dp))
+}
+
+private fun taskViewLabel(view: TaskView): String = when (view) {
+    TaskView.Today -> GeneratedStrings.Tasks.Views.today.text
+    TaskView.Upcoming -> GeneratedStrings.Tasks.Views.upcoming.text
+    TaskView.Open -> GeneratedStrings.Tasks.Views.open.text
+    TaskView.Done -> GeneratedStrings.Tasks.Views.done.text
+    TaskView.Trash -> GeneratedStrings.Tasks.Views.trash.text
+    TaskView.All -> GeneratedStrings.Tasks.Views.all.text
+}
+
+private fun taskSortLabel(sort: TaskSort): String = when (sort) {
+    TaskSort.Priority -> GeneratedStrings.Tasks.Sorts.priority.text
+    TaskSort.Due -> GeneratedStrings.Tasks.Sorts.due.text
+    TaskSort.Created -> GeneratedStrings.Tasks.Sorts.created.text
+    TaskSort.Manual -> GeneratedStrings.Tasks.Sorts.manual.text
 }

@@ -13,10 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import assistant.mobile.design.R as DesignR
+import assistant.mobile.design.Lucide
 
 /** Selectable filter chip shows a Lucide check only while selected. */
 @Composable
@@ -35,7 +35,7 @@ fun SelectChip(
         leadingIcon = if (selected) {
             {
                 Icon(
-                    painter = painterResource(DesignR.drawable.lucide_check),
+                    imageVector = Lucide.check,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -51,7 +51,7 @@ fun <T> SegmentedChoice(
     selected: T?,
     onSelect: (T) -> Unit,
     label: (T) -> String,
-    icon: ((T) -> Int)? = null,
+    icon: ((T) -> ImageVector)? = null,
     testTag: String? = null,
     optionTestTag: ((T) -> String?)? = null,
     modifier: Modifier = Modifier,
@@ -75,7 +75,7 @@ fun <T> SegmentedChoice(
                 contentPadding = PaddingValues(horizontal = Spacing.s, vertical = Spacing.s),
                 icon = {
                     icon?.invoke(option)?.let { drawable ->
-                        Icon(painterResource(drawable), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(drawable, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 label = {
