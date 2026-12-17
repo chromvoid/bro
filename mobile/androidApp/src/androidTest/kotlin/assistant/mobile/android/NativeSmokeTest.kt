@@ -75,6 +75,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import assistant.mobile.ui.FamilyScreen
+import assistant.mobile.ui.children
 
 /** CI emulator only: a synthetic HTTP/SSE fixture and the real client/platform stores. */
 @RunWith(AndroidJUnit4::class)

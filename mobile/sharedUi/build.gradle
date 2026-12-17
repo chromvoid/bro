@@ -1,0 +1,29 @@
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+}
+def ios = providers.gradleProperty('mobileIosOnly').map { it.toBoolean() }.getOrElse(false)
+if (ios) dependencyLocking { lockFile = file('gradle-ios.lockfile') }
+else apply plugin: 'com.android.kotlin.multiplatform.library'
+
+kotlin {
+    jvmToolchain(21)
+    if (ios) {
+        iosArm64()
+        iosSimulatorArm64()
+    } else {
+        android {
+            namespace = 'assistant.mobile.ui'
+            compileSdk = 37
+            minSdk = 26
+        }
+    }
+    sourceSets {
+        commonMain.dependencies {
+            implementation project(':core')
+            implementation project(':design')
+            implementation(ios ? libs.multiplatform.navigation : libs.navigation3.ui)
+        }
+    }
+}

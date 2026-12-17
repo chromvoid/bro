@@ -22,14 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import assistant.mobile.design.R as DesignR
 
-object NavigationMotion {
-    const val TabExitMs = 60
-    const val TabEnterMs = 90
-    const val DetailMs = 300
-    const val BackMs = 250
-    const val SheetMs = 280
-}
-
 /** A destination and its optional icon, description and test tag. */
 data class NavigationItem(
     @DrawableRes val icon: Int?,

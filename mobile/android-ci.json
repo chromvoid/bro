@@ -218,6 +218,7 @@
     "mobile/androidApp/src/androidTest/kotlin/assistant/mobile/android/SyntheticDictationAudioSource.kt",
     "mobile/core/",
     "mobile/design/",
+    "mobile/sharedUi/",
     "mobile/plugin-api/",
     "mobile/gradle/",
     "mobile/gradlew",

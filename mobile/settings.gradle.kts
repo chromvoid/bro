@@ -48,6 +48,11 @@ rootProject.name = "AssistantMobile"
 include(":core", ":plugin-api", ":plugin-trading")
 project(":plugin-trading").projectDir = file("../plugins/trading/mobile")
 // The Linux lane exercises the same common/JVM sources without an Android SDK.
-if (!jvmOnly && !providers.gradleProperty("mobileIosOnly").map(String::toBoolean).getOrElse(false)) {
-    include(":design", ":androidPlatform", ":androidApp")
+if (!jvmOnly) {
+    include(":design", ":sharedUi")
+    if (providers.gradleProperty("mobileIosOnly").map(String::toBoolean).getOrElse(false)) {
+        project(":design").buildFileName = "ios.gradle.kts"
+    } else {
+        include(":androidPlatform", ":androidApp")
+    }
 }

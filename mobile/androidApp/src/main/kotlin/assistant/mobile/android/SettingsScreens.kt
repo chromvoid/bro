@@ -51,6 +51,7 @@ import assistant.mobile.design.ui.NavigationRow
 import assistant.mobile.design.ui.ProgressBar
 import assistant.mobile.design.ui.Spacing
 import kotlinx.coroutines.launch
+import assistant.mobile.ui.FamilyScreen
 
 @Composable
 internal fun SettingsScreen(

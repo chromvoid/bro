@@ -1,16 +1,9 @@
 package assistant.mobile.android
 
 import android.os.Trace
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +50,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,10 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigation3.runtime.NavEntry
-import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.scene.Scene
-import androidx.navigation3.ui.NavDisplay
 import assistant.mobile.core.NativeIdentity
 import assistant.mobile.core.ThemePreference
 import assistant.mobile.design.R as DesignR
@@ -88,6 +76,15 @@ import assistant.mobile.design.ui.QuickActionRow
 import assistant.mobile.design.ui.QuickActionTile
 import assistant.mobile.design.ui.SegmentedChoice
 import assistant.mobile.design.ui.Spacing
+import assistant.mobile.ui.Destination
+import assistant.mobile.ui.FamilyScreen
+import assistant.mobile.ui.NavigationController
+import assistant.mobile.ui.NavigationTarget
+import assistant.mobile.ui.TabDisplay
+import assistant.mobile.ui.isTopLevel
+import assistant.mobile.ui.primaryNavigation
+import assistant.mobile.ui.secondaryNavigation
+import assistant.mobile.ui.traceLabel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -154,67 +151,13 @@ internal fun NavigationScaffold(
                 }
             }
         }
-        // Entry providers are cached by stack keys. Read changing UI state in the entry composition.
-        val currentRender = rememberUpdatedState(render)
-        val entries = navigation.state.entries { owner, destination ->
-            NavEntry<NavKey>(destination, contentKey = "${owner.name}:$destination", metadata = destination.motionMetadata(owner)) {
-                currentRender.value(owner, destination)
-            }
-        }
-        NavDisplay(
-            entries = entries,
-            onBack = navigation::pop,
-            transitionSpec = { sceneTransition(initialState, targetState, back = false) },
-            popTransitionSpec = { sceneTransition(initialState, targetState, back = true) },
-            predictivePopTransitionSpec = { sceneTransition(initialState, targetState, back = true, predictive = true) },
-        )
+        TabDisplay(navigation, render)
     }
 }
 
 internal fun Destination.hasTabBar() = this != Destination.Glasses
 
-internal enum class SceneMotion { Tab, Detail }
-
-private const val MotionKey = "bro.motion"
 private val motionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-
-internal fun Destination.sceneMotion(): SceneMotion = when {
-    isTopLevel() && (primarySection() != null || pluginInstallation() != null) -> SceneMotion.Tab
-    else -> SceneMotion.Detail
-}
-
-private const val TabKey = "bro.tab"
-internal fun Destination.motionMetadata(owner: FamilyScreen) = mapOf(MotionKey to sceneMotion(), TabKey to owner)
-private fun Scene<*>.owner() = entries.single().metadata.getValue(TabKey) as FamilyScreen
-
-private fun Scene<*>.motion() = entries.single().metadata.getValue(MotionKey) as SceneMotion
-
-internal fun transitionMotion(from: SceneMotion, to: SceneMotion, back: Boolean, switchingTabs: Boolean = false): SceneMotion =
-    if (switchingTabs) SceneMotion.Tab else if (back) from else to
-
-internal fun sceneTransition(
-    from: Scene<*>, to: Scene<*>, back: Boolean, predictive: Boolean = false,
-): ContentTransform {
-    val motion = transitionMotion(from.motion(), to.motion(), back, from.owner() != to.owner())
-    // Seek a continuous slide on system back, even between roots. A seekable fade
-    // would leave a blank screen when the user holds the gesture halfway.
-    if (motion == SceneMotion.Tab && !predictive) {
-        return fadeIn(tween(NavigationMotion.TabEnterMs, NavigationMotion.TabExitMs, motionEasing)) togetherWith
-            fadeOut(tween(NavigationMotion.TabExitMs, easing = motionEasing))
-    }
-    val duration = if (back) NavigationMotion.BackMs else NavigationMotion.DetailMs
-    val easing = if (predictive) LinearEasing else motionEasing
-    val enter = slideInHorizontally(tween(duration, easing = easing)) { if (back) -it / 5 else it }
-    val exit = slideOutHorizontally(tween(duration, easing = easing)) { if (back) it else -it / 5 }
-    return enter togetherWith exit
-}
-
-// Route arguments can contain account data. Only enum names go into system traces.
-internal fun Destination.traceLabel() = when (this) {
-    is Destination.Section -> screen.name
-    is Destination.Detail -> screen.name
-    else -> primarySection()?.name ?: "Other"
-}
 
 internal class FirstSceneDraw(destination: Destination) {
     private val label = destination.traceLabel()
@@ -233,62 +176,21 @@ internal class FirstSceneDraw(destination: Destination) {
     }
 }
 
-internal data class NativeNavigationItem(val screen: FamilyScreen, val icon: Int, val scope: String? = null)
-
-internal val primaryNavigation = listOf(
-    NativeNavigationItem(FamilyScreen.Today, DesignR.drawable.lucide_house),
-    NativeNavigationItem(FamilyScreen.Food, DesignR.drawable.lucide_utensils, "nutrition.read"),
-    NativeNavigationItem(FamilyScreen.Tasks, DesignR.drawable.lucide_list_todo, "tasks.read"),
-    NativeNavigationItem(FamilyScreen.Assistant, DesignR.drawable.lucide_message_circle),
-)
-
-internal val secondaryNavigation = listOf(
-    NativeNavigationItem(FamilyScreen.Timers, DesignR.drawable.lucide_timer, "timers.read"),
-    NativeNavigationItem(FamilyScreen.Recordings, DesignR.drawable.lucide_audio_lines, "session.control"),
-    NativeNavigationItem(FamilyScreen.Circle, DesignR.drawable.lucide_users),
-    NativeNavigationItem(FamilyScreen.Activity, DesignR.drawable.lucide_dumbbell, "activity.read"),
-    NativeNavigationItem(FamilyScreen.Personal, DesignR.drawable.lucide_user, "personal.read"),
-    NativeNavigationItem(FamilyScreen.Places, DesignR.drawable.lucide_route, "places.read"),
-    NativeNavigationItem(FamilyScreen.Settings, DesignR.drawable.lucide_settings),
-)
-
-/** The current entry determines selection, including addressable children of each tab. */
-internal fun Destination.primarySection(): FamilyScreen? = when (this) {
-    is Destination.Section -> when (screen) {
-        FamilyScreen.Today -> FamilyScreen.Today
-        FamilyScreen.Food, FamilyScreen.FoodStats -> FamilyScreen.Food
-        FamilyScreen.Tasks -> FamilyScreen.Tasks
-        FamilyScreen.Assistant -> FamilyScreen.Assistant
-        else -> null
+private val NavigationTarget.icon: Int
+    get() = when (screen) {
+        FamilyScreen.Today -> DesignR.drawable.lucide_house
+        FamilyScreen.Food -> DesignR.drawable.lucide_utensils
+        FamilyScreen.Tasks -> DesignR.drawable.lucide_list_todo
+        FamilyScreen.Assistant -> DesignR.drawable.lucide_message_circle
+        FamilyScreen.Timers -> DesignR.drawable.lucide_timer
+        FamilyScreen.Recordings -> DesignR.drawable.lucide_audio_lines
+        FamilyScreen.Circle -> DesignR.drawable.lucide_users
+        FamilyScreen.Activity -> DesignR.drawable.lucide_dumbbell
+        FamilyScreen.Personal -> DesignR.drawable.lucide_user
+        FamilyScreen.Places -> DesignR.drawable.lucide_route
+        FamilyScreen.Settings -> DesignR.drawable.lucide_settings
+        else -> error("No navigation icon for $screen")
     }
-    is Destination.FoodDay -> FamilyScreen.Food
-    is Destination.TaskList -> FamilyScreen.Tasks
-    is Destination.TaskNew -> FamilyScreen.Tasks
-    is Destination.AssistantEntry -> FamilyScreen.Assistant
-    is Destination.Detail -> when (screen) {
-        FamilyDetail.Task, FamilyDetail.SharedList, FamilyDetail.ListAccess -> FamilyScreen.Tasks
-        FamilyDetail.AssistantMessage -> FamilyScreen.Assistant
-        else -> null
-    }
-    else -> null
-}
-
-internal fun Destination.isTopLevel(): Boolean = when (this) {
-    is Destination.Section -> primaryNavigation.any { it.screen == screen } || secondaryNavigation.any { it.screen == screen }
-    is Destination.Plugin -> coin == null && screen in pluginTabScreens
-    is Destination.AssistantEntry -> true
-    is Destination.Detail -> screen == FamilyDetail.AssistantMessage ||
-        (screen == FamilyDetail.PluginScreen && (parentId ?: "home") in pluginTabScreens)
-    else -> false
-}
-
-internal fun Destination.pluginInstallation(): String? = when (this) {
-    is Destination.Plugin -> installation
-    is Destination.Detail -> id.takeIf { screen == FamilyDetail.PluginScreen }
-    else -> null
-}
-
-internal val pluginTabScreens = setOf("home", "portfolio", "orders", "trades", "pnl", "cashflow", "settings", "sync", "connect")
 
 @Composable
 internal fun NativeTabBar(
@@ -297,7 +199,7 @@ internal fun NativeTabBar(
     onOpen: (FamilyScreen) -> Unit,
     onVoice: () -> Unit,
 ) {
-    val tabs = primaryNavigation.filter { it.scope == null || it.scope in scopes }
+    val tabs = primaryNavigation.filter { it.availableTo(scopes) }
     val voiceIndex = (tabs.size + 1) / 2
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -412,7 +314,7 @@ internal fun NativeProfileSheet(
                 Text(identity.name, style = MaterialTheme.typography.titleLarge)
                 Text("@${identity.login}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val tiles = secondaryNavigation.filter { it.scope == null || it.scope in identity.scopes }
+            val tiles = secondaryNavigation.filter { it.availableTo(identity.scopes) }
                 .map { ProfileTile(stringResource(it.screen.title), it.icon, "open_${it.screen.name}") { onOpen(it.screen) } } +
                 pluginState.installations.map { installation ->
                     ProfileTile(installation.title, DesignR.drawable.lucide_blocks, "plugin_open_${installation.installationId}") {
@@ -473,22 +375,3 @@ internal fun NativeProfileSheet(
 }
 
 private data class ProfileTile(val title: String, val icon: Int, val tag: String, val open: () -> Unit)
-
-internal fun Destination.availableTo(scopes: List<String>): Boolean {
-    val section = primarySection() ?: when (this) {
-        is Destination.Section -> screen
-        is Destination.PersonalEntry, is Destination.PersonalHistory -> FamilyScreen.Personal
-        is Destination.ActivityEntry -> FamilyScreen.Activity
-        Destination.TimerNew, is Destination.Timer, is Destination.Reminder -> FamilyScreen.Timers
-        is Destination.Detail -> when (screen) {
-            FamilyDetail.PersonalSource, FamilyDetail.PersonalSourceRow -> FamilyScreen.Personal
-            FamilyDetail.ActivitySession -> FamilyScreen.Activity
-            FamilyDetail.PlacesDay -> FamilyScreen.Places
-            FamilyDetail.Challenge, FamilyDetail.SpaceChallenges -> return "challenges.read" in scopes
-            else -> null
-        }
-        else -> null
-    }
-    val required = (primaryNavigation + secondaryNavigation).firstOrNull { it.screen == section }?.scope
-    return required == null || required in scopes
-}

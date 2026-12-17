@@ -12,6 +12,11 @@ android {
     }
     buildFeatures { compose = true }
 }
+androidComponents {
+    onVariants { variant ->
+        requireNotNull(variant.sources.kotlin).addStaticSourceDirectory("src/commonMain/kotlin")
+    }
+}
 dependencies {
     api(libs.compose.material3)
     api(libs.compose.foundation)

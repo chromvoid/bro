@@ -168,6 +168,7 @@ android {
 }
 dependencies {
     implementation(project(":core"))
+    implementation(project(":sharedUi"))
     implementation(project(":plugin-api"))
     add("debugImplementation", project(":plugin-trading"))
     add("releaseImplementation", project(":plugin-trading"))

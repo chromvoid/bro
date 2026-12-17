@@ -7,6 +7,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import assistant.mobile.ui.Destination
+import assistant.mobile.ui.FamilyDetail
+import assistant.mobile.ui.FamilyScreen
+import assistant.mobile.ui.NavigationController
+import assistant.mobile.ui.NavigationState
+import assistant.mobile.ui.SceneMotion
+import assistant.mobile.ui.circleDestination
+import assistant.mobile.ui.isTopLevel
+import assistant.mobile.ui.primaryNavigation
+import assistant.mobile.ui.primarySection
+import assistant.mobile.ui.sceneMotion
+import assistant.mobile.ui.transitionMotion
 
 class CircleNavigationTest {
     @Test
