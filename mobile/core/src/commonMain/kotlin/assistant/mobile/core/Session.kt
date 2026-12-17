@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Clock
@@ -59,6 +60,7 @@ class SessionManager(
     private val onLogout: suspend (AccountNamespace) -> Unit,
     private val clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     allowInsecureLoopback: Boolean = false,
+    val platform: NativePlatform = NativePlatform.Android,
 ) {
     /** The installation's home namespace; HTTP routing may use a different server origin. */
     val origin: String = canonicalOrigin(origin, allowInsecureLoopback)
@@ -112,11 +114,17 @@ class SessionManager(
         SessionResult.SignedIn(record.identity)
     }
 
-    suspend fun login(login: String, password: String, deviceName: String = "Android"): SessionResult =
+    private fun JsonObjectBuilder.device(name: String) {
+        put("device_name", name)
+        // Older servers validate the exact request fields and default to Android.
+        if (platform != NativePlatform.Android) put("platform", platform.wire)
+    }
+
+    suspend fun login(login: String, password: String, deviceName: String = platform.deviceName): SessionResult =
         authenticate("/v1/auth/native/login", buildJsonObject {
             put("login", login)
             put("password", password)
-            put("device_name", deviceName)
+            device(deviceName)
         }.toString().encodeToByteArray())
 
     suspend fun redeem(
@@ -125,14 +133,14 @@ class SessionManager(
         login: String? = null,
         name: String? = null,
         timezone: String = "Europe/Moscow",
-        deviceName: String = "Android",
+        deviceName: String = platform.deviceName,
     ): SessionResult = authenticate("/v1/auth/native/redeem", buildJsonObject {
         put("token", token)
         put("password", password)
         login?.let { put("login", it) }
         name?.let { put("name", it) }
         put("timezone", timezone)
-        put("device_name", deviceName)
+        device(deviceName)
     }.toString().encodeToByteArray())
 
     private suspend fun authenticate(endpoint: String, bytes: ByteArray): SessionResult {
@@ -151,7 +159,7 @@ class SessionManager(
         val reply = http().request("POST", endpoint, bytes, lease = null)
         if (generation != attempt) return SessionResult.Rejected(HttpOutcome.StaleSession)
         if (reply !is HttpOutcome.Success) return SessionResult.Rejected(reply)
-        val decoded = try { decodeNativeSession(reply.body) } catch (_: Exception) {
+        val decoded = try { decodeNativeSession(reply.body, platform) } catch (_: Exception) {
             return SessionResult.InvalidReply
         }
         if (Instant.parse(decoded.expiresAt).toEpochMilliseconds() <= clockMs()) return SessionResult.InvalidReply

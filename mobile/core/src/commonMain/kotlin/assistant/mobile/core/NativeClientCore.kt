@@ -55,6 +55,7 @@ class NativeClientCore(
     clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     allowInsecureLoopback: Boolean = false,
     clearCachedAccount: suspend (AccountNamespace) -> Unit = {},
+    platform: NativePlatform = NativePlatform.Android,
     serverOrigin: () -> String = { origin },
 ) {
     private val job = SupervisorJob(scope.coroutineContext[Job])
@@ -62,7 +63,7 @@ class NativeClientCore(
     val sessions = SessionManager(
         instance, origin, secretStore, { namespace ->
             try { journal.clearAccount(namespace) } finally { clearCachedAccount(namespace) }
-        }, clockMs, allowInsecureLoopback,
+        }, clockMs, allowInsecureLoopback, platform,
     )
     val http = NativeHttpClient(engine, origin, sessions, clockMs, allowInsecureLoopback, serverOrigin)
     val submissions = SubmissionCoordinator(journal, http, sessions, clockMs,

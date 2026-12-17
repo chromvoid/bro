@@ -103,6 +103,27 @@ class SessionHttpTest {
     }
 
     @Test
+    fun iosReportsItsPlatformAndRejectsAnAndroidSession() = runTest {
+        val secrets = MemorySessionSecrets()
+        val sessions = SessionManager("synthetic-instance", TEST_ORIGIN, secrets, {}, { TEST_NOW },
+            platform = NativePlatform.Ios)
+        val android = contractBytes("native-session.json").decodeToString()
+        val engine = MockEngine { request ->
+            val body = bodyBytes(request.body).decodeToString()
+            assertTrue(body.contains("\"platform\":\"ios\""))
+            assertTrue(body.contains("\"device_name\":\"iOS\""))
+            respond(if (request.url.encodedPath.endsWith("/login")) android else
+                android.replace("\"android\"", "\"ios\""), HttpStatusCode.OK)
+        }
+        val http = NativeHttpClient(engine, TEST_ORIGIN, sessions, { TEST_NOW })
+        try {
+            assertIs<SessionResult.InvalidReply>(sessions.login("synthetic", "ephemeral"))
+            assertNull(secrets.value)
+            assertIs<SessionResult.SignedIn>(sessions.redeem("invitation", "ephemeral"))
+        } finally { http.close() }
+    }
+
+    @Test
     fun serverMoveAffectsEachRequestAndStreamWhileSessionKeepsItsHome() = runTest {
         val record = fixtureRecord()
         val secrets = MemorySessionSecrets(record)

@@ -55,11 +55,15 @@ data class SubmissionReceipt(
     val supportedState: Boolean get() = state in setOf("queued", "routing", "processing", "completed", "failed", "clarification")
 }
 
-fun decodeNativeSession(bytes: ByteArray): NativeSessionReply =
+enum class NativePlatform(val wire: String, val deviceName: String) {
+    Android("android", "Android"), Ios("ios", "iOS"),
+}
+
+fun decodeNativeSession(bytes: ByteArray, platform: NativePlatform = NativePlatform.Android): NativeSessionReply =
     NativeJson.decodeFromString<NativeSessionReply>(bytes.decodeToString()).also {
         require(validSessionCredential(it.credential))
         require(it.user.id.isNotBlank() && it.device.id.isNotBlank() && it.session.id.isNotBlank())
-        require(it.session.transport == "native" && it.device.kind == "android")
+        require(it.session.transport == "native" && it.device.kind == platform.wire)
         require(it.user.deviceId == it.device.id)
         require(it.user.revision >= 0)
         Instant.parse(it.expiresAt)
