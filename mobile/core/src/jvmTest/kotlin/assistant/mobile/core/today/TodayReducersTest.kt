@@ -1,5 +1,6 @@
 package assistant.mobile.core.today
 
+import assistant.mobile.core.AccountNamespace
 import assistant.mobile.core.NativeJson
 import assistant.mobile.core.fullTodayDayLabel
 import assistant.mobile.core.tasks.decodeTaskPage
@@ -10,6 +11,23 @@ import kotlin.test.assertEquals
 import kotlin.time.Instant
 
 class TodayReducersTest {
+    @Test
+    fun widgetOrderSurvivesRestartAndIsPrivateToEachAccountOriginAndSurface() {
+        val disk = mutableMapOf<String, String>()
+        val user = AccountNamespace("test", "https://one.example", "a")
+        fun store(account: AccountNamespace) = WidgetLayoutStore(account, disk::get) { key, value -> disk[key] = value }
+        val home = WidgetSurface.Overview
+        val initial = WidgetLayout.defaults(home)
+        store(user).save(home, initial.add(WidgetId.Tasks).move(WidgetId.Tasks, -1))
+        assertEquals(listOf(WidgetId.Tasks, WidgetId.Summary), store(user).state.value.getValue(home).ids)
+        assertEquals(initial, store(user.copy(userId = "b")).state.value.getValue(home))
+        assertEquals(initial, store(user.copy(origin = "https://two.example")).state.value.getValue(home))
+        val health = WidgetSurface.Health
+        assertEquals(WidgetLayout.defaults(health), store(user).state.value.getValue(health))
+        store(user).save(home, initial.hide(WidgetId.Tasks).hide(WidgetId.Summary))
+        assertEquals(emptyList(), store(user).state.value.getValue(home).ids)
+    }
+
     @Test
     fun dayUsesTheAccountsZoneAcrossMidnightAndDst() {
         val boundary = Instant.parse("2026-10-15T21:00:00Z").toEpochMilliseconds()

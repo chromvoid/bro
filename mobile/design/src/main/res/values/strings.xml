@@ -4165,6 +4165,38 @@
     <string name="native_dictation_backlog" formatted="false">"Телефон не успел обработать запись. Попробуйте продиктовать короче."</string>
     <string name="native_dictation_denied" formatted="false">"Микрофон недоступен: доступ запрещён. Разрешите его в настройках приложения или напишите текстом."</string>
     <string name="native_dictation_open_settings" formatted="false">"Открыть настройки"</string>
+    <string name="widgets_health" formatted="false">"Здоровье"</string>
+    <string name="widgets_tasks" formatted="false">"Дела"</string>
+    <string name="widgets_nutrition" formatted="false">"Питание"</string>
+    <string name="widgets_steps" formatted="false">"Шаги"</string>
+    <string name="widgets_energy" formatted="false">"Активные калории"</string>
+    <string name="widgets_weight" formatted="false">"Вес"</string>
+    <string name="widgets_sleep" formatted="false">"Сон"</string>
+    <string name="widgets_workouts" formatted="false">"Тренировки"</string>
+    <string name="widgets_body" formatted="false">"Показатели тела"</string>
+    <string name="widgets_edit" formatted="false">"Настроить виджеты"</string>
+    <string name="widgets_catalog" formatted="false">"Доступные виджеты"</string>
+    <string name="widgets_reset" formatted="false">"Вернуть стандартный порядок"</string>
+    <string name="widgets_up" formatted="false">"Переместить выше"</string>
+    <string name="widgets_down" formatted="false">"Переместить ниже"</string>
+    <string name="widgets_hide" formatted="false">"Скрыть"</string>
+    <string name="widgets_add" formatted="false">"Добавить"</string>
+    <string name="widgets_pin" formatted="false">"Закрепить на Обзоре"</string>
+    <string name="widgets_pinned" formatted="false">"На Обзоре"</string>
+    <string name="widgets_food" formatted="false">"+ Еда"</string>
+    <string name="widgets_all" formatted="false">"Все разделы"</string>
+    <string name="widgets_sources" formatted="false">"Источники данных"</string>
+    <string name="widgets_goals" formatted="false">"Цели и настройки"</string>
+    <string name="widgets_week" formatted="false">"7 дней"</string>
+    <string name="widgets_month" formatted="false">"30 дней"</string>
+    <string name="widgets_recovery" formatted="false">"Сон и восстановление"</string>
+    <string name="widgets_activity" formatted="false">"Активность"</string>
+    <string name="widgets_measurements" formatted="false">"Тело"</string>
+    <string name="widgets_today" formatted="false">"Сегодня"</string>
+    <string name="widgets_previous" formatted="false">"Предыдущий день"</string>
+    <string name="widgets_following" formatted="false">"Следующий день"</string>
+    <string name="widgets_none" formatted="false">"Нет данных"</string>
+    <string name="widgets_drag" formatted="false">"Перетащить"</string>
     <string name="live_clarification_check" formatted="false">"Проверить уточнение"</string>
     <string name="live_clarification_open" formatted="false">"Открыть сообщение"</string>
     <string name="live_clarification_origin" formatted="false">"Открыть исходный запрос"</string>

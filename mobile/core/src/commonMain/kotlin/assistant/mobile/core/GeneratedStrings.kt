@@ -16848,6 +16848,136 @@ object GeneratedStrings {
             text = "Открыть настройки",
         )
     }
+    object `Widgets` {
+        val `health`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.health", "widgets_health", emptyList(), 1),
+            text = "Здоровье",
+        )
+        val `tasks`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.tasks", "widgets_tasks", emptyList(), 1),
+            text = "Дела",
+        )
+        val `nutrition`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.nutrition", "widgets_nutrition", emptyList(), 1),
+            text = "Питание",
+        )
+        val `steps`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.steps", "widgets_steps", emptyList(), 1),
+            text = "Шаги",
+        )
+        val `energy`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.energy", "widgets_energy", emptyList(), 1),
+            text = "Активные калории",
+        )
+        val `weight`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.weight", "widgets_weight", emptyList(), 1),
+            text = "Вес",
+        )
+        val `sleep`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.sleep", "widgets_sleep", emptyList(), 1),
+            text = "Сон",
+        )
+        val `workouts`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.workouts", "widgets_workouts", emptyList(), 1),
+            text = "Тренировки",
+        )
+        val `body`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.body", "widgets_body", emptyList(), 1),
+            text = "Показатели тела",
+        )
+        val `edit`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.edit", "widgets_edit", emptyList(), 1),
+            text = "Настроить виджеты",
+        )
+        val `catalog`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.catalog", "widgets_catalog", emptyList(), 1),
+            text = "Доступные виджеты",
+        )
+        val `reset`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.reset", "widgets_reset", emptyList(), 1),
+            text = "Вернуть стандартный порядок",
+        )
+        val `up`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.up", "widgets_up", emptyList(), 1),
+            text = "Переместить выше",
+        )
+        val `down`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.down", "widgets_down", emptyList(), 1),
+            text = "Переместить ниже",
+        )
+        val `hide`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.hide", "widgets_hide", emptyList(), 1),
+            text = "Скрыть",
+        )
+        val `add`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.add", "widgets_add", emptyList(), 1),
+            text = "Добавить",
+        )
+        val `pin`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.pin", "widgets_pin", emptyList(), 1),
+            text = "Закрепить на Обзоре",
+        )
+        val `pinned`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.pinned", "widgets_pinned", emptyList(), 1),
+            text = "На Обзоре",
+        )
+        val `food`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.food", "widgets_food", emptyList(), 1),
+            text = "+ Еда",
+        )
+        val `all`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.all", "widgets_all", emptyList(), 1),
+            text = "Все разделы",
+        )
+        val `sources`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.sources", "widgets_sources", emptyList(), 1),
+            text = "Источники данных",
+        )
+        val `goals`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.goals", "widgets_goals", emptyList(), 1),
+            text = "Цели и настройки",
+        )
+        val `week`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.week", "widgets_week", emptyList(), 1),
+            text = "7 дней",
+        )
+        val `month`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.month", "widgets_month", emptyList(), 1),
+            text = "30 дней",
+        )
+        val `recovery`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.recovery", "widgets_recovery", emptyList(), 1),
+            text = "Сон и восстановление",
+        )
+        val `activity`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.activity", "widgets_activity", emptyList(), 1),
+            text = "Активность",
+        )
+        val `measurements`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.measurements", "widgets_measurements", emptyList(), 1),
+            text = "Тело",
+        )
+        val `today`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.today", "widgets_today", emptyList(), 1),
+            text = "Сегодня",
+        )
+        val `previous`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.previous", "widgets_previous", emptyList(), 1),
+            text = "Предыдущий день",
+        )
+        val `following`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.following", "widgets_following", emptyList(), 1),
+            text = "Следующий день",
+        )
+        val `none`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.none", "widgets_none", emptyList(), 1),
+            text = "Нет данных",
+        )
+        val `drag`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.drag", "widgets_drag", emptyList(), 1),
+            text = "Перетащить",
+        )
+    }
     object `LiveClarification` {
         val `check`: LocalizedString get() = LocalizedString(
             key = StringKey("liveClarification.check", "live_clarification_check", emptyList(), 1),

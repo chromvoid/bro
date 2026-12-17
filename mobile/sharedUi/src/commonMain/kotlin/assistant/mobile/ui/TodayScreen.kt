@@ -71,6 +71,9 @@ import assistant.mobile.core.tasks.taskMetaDates
 import assistant.mobile.core.tasks.taskProgress
 import assistant.mobile.core.tasks.taskStateLabel
 import assistant.mobile.core.today.TODAY_TASK_LIMIT
+import assistant.mobile.core.today.WidgetId
+import assistant.mobile.core.today.WidgetLayoutStore
+import assistant.mobile.core.today.WidgetSurface
 import assistant.mobile.core.today.TodayCard
 import assistant.mobile.core.today.TodayController
 import assistant.mobile.core.today.TodayMetric
@@ -95,6 +98,7 @@ fun TodayScreen(
     onOpenTask: (String) -> Unit,
     onOpenHistory: (String, Int) -> Unit,
     onAddWeight: () -> Unit,
+    widgets: WidgetLayoutStore,
     topBar: @Composable (String) -> Unit,
     consumeReselect: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -154,11 +158,16 @@ fun TodayScreen(
                                 Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                         } else Spacer(Modifier.size(16.dp))
                     }
-                    if (state.food != null || state.personal != null) {
-                        NutritionCard(state, { onOpenFood(state.day) }, onOpenHistory, onAddWeight, onNavigate, retry)
-                    }
-                    state.tasks?.let { query ->
-                        TaskPreview(query, onOpenTask, { onNavigate(FamilyScreen.Tasks) }, { retry(TodayCard.Tasks) })
+                    WidgetList(widgets, WidgetSurface.Overview, state.scopes, setOf(WidgetId.Summary, WidgetId.Tasks)) { id ->
+                        when (id) {
+                            WidgetId.Summary -> if (state.food != null || state.personal != null) {
+                                NutritionCard(state, { onOpenFood(state.day) }, onOpenHistory, onAddWeight, onNavigate, retry)
+                            }
+                            WidgetId.Tasks -> state.tasks?.let { query ->
+                                TaskPreview(query, onOpenTask, { onNavigate(FamilyScreen.Tasks) }, { retry(TodayCard.Tasks) })
+                            }
+                            else -> Unit
+                        }
                     }
                     recordingsCard()
                 }

@@ -20,6 +20,7 @@ internal fun TodayScreen(
 ) {
     assistant.mobile.ui.TodayScreen(
         controller, lease, onNavigate, onOpenFood, onOpenTask, onOpenHistory, onAddWeight,
+        widgets = rememberWidgets(lease.namespace),
         topBar = { NativeTopBar(it) },
         consumeReselect = LocalScreenChrome.current.consumeReselect,
         modifier = modifier,
