@@ -579,8 +579,13 @@ private fun AppShell(
                     }
                     FamilyScreen.Settings -> SettingsScreen(
                         settings, sessions, auth, navigate,
-                        { currentOpenManagement.value() }, appVersion, updates, onInstallPermission,
+                        appVersion, updates, onInstallPermission,
                         serverName, serverOrigin, onChangeServer,
+                    )
+                    FamilyScreen.Management, FamilyScreen.ManagementUsers, FamilyScreen.Moderation,
+                    FamilyScreen.Audit -> ManagementScreen(
+                        destination.screen, settings.management, sessions, lease, navigate,
+                        { currentOpenManagement.value() },
                     )
                     FamilyScreen.Notifications -> NotificationsScreen(notifications, lease, attention,
                         onRecover = { entry ->

@@ -58,7 +58,6 @@ internal fun SettingsScreen(
     sessions: SessionManager,
     auth: AuthController,
     onNavigate: (FamilyScreen) -> Unit,
-    onOpenManagement: () -> Unit,
     appVersion: String,
     updates: NativeUpdateController,
     onInstallPermission: () -> Unit,
@@ -146,9 +145,9 @@ internal fun SettingsScreen(
                 }
             }
             if (identity?.systemAdmin == true) {
-                NavigationRow(icon = DesignR.drawable.lucide_external_link,
-                    title = localized(GeneratedStrings.NativeAccount.openManagement),
-                    onClick = onOpenManagement, testTag = "settings_management")
+                NavigationRow(icon = DesignR.drawable.lucide_shield_check,
+                    title = localized(GeneratedStrings.Settings.admin),
+                    onClick = { onNavigate(FamilyScreen.Management) }, testTag = "settings_management")
             }
             Text(localized(GeneratedStrings.NativeAccount.version(appVersion)), modifier = Modifier.testTag("settings_version"),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

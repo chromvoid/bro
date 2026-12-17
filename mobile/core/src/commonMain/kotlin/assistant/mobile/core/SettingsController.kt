@@ -99,6 +99,7 @@ class SettingsController(
     private val http: NativeHttpClient,
     private val clockMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
+    val management = SystemManagement(sessions, http)
     private val mutableState = MutableStateFlow<SettingsState?>(null)
     val state: StateFlow<SettingsState?> = mutableState.asStateFlow()
     private var boundLease: SessionLease? = null

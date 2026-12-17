@@ -19,6 +19,63 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsControllerTest {
     @Test
+    fun moderationUsesTheCurrentAdministratorAndOneKeyPerConfirmedDecision() = runTest {
+        val account = featureRecord()
+        val secrets = FeatureSessionSecrets(account.copy(identity = account.identity.copy(systemAdmin = true)))
+        val sessions = SessionManager("synthetic", FEATURE_ORIGIN, secrets, {}, { FEATURE_NOW })
+        val id = "b9c9b337-74c9-433f-b13b-cc186209237a"
+        val keys = mutableListOf<String>()
+        val http = NativeHttpClient(MockEngine { request ->
+            assertEquals(account.identity.id, request.headers["X-Expected-User"])
+            when (request.url.encodedPath) {
+                "/v1/admin/users" -> respond("""
+                    {"users":[{"id":"$id","revision":4,"name":"Other","status":"active","system_admin":false,
+                    "scopes":["session.control"]}],"available_scopes":["tasks.read","session.control"]}
+                """)
+                "/v1/admin/users/$id" -> {
+                    assertEquals("POST", request.method.value)
+                    val body = NativeJson.parseToJsonElement(featureBody(request.body).decodeToString())
+                    val expected = """{"status":"active","revision":4,"scopes":["session.control","tasks.read"]}"""
+                    assertEquals(NativeJson.parseToJsonElement(expected), body)
+                    respond("""{"updated":true}""")
+                }
+                "/v1/admin/moderation/reports" -> {
+                    assertEquals("open", request.url.parameters["status"])
+                    respond("""{"reports":[{"id":"$id","revision":7,"reason":"example","evidence":{"text":"sample"}}]}""")
+                }
+                "/v1/admin/moderation/reports/$id/resolve" -> {
+                    assertEquals("POST", request.method.value)
+                    keys += requireNotNull(request.headers["Idempotency-Key"])
+                    val body = NativeJson.parseToJsonElement(featureBody(request.body).decodeToString())
+                    assertEquals(NativeJson.parseToJsonElement("""{"action":"dismiss","revision":7}"""), body)
+                    respond("""{"resolved":true}""")
+                }
+                else -> error("Unexpected management request")
+            }
+        }, FEATURE_ORIGIN, sessions)
+        try {
+            sessions.restore()
+            val management = SettingsController(backgroundScope, sessions, http).management
+            val lease = requireNotNull(sessions.lease())
+            val people = management.load(lease, ManagementPage.People) as ManagementResult.People
+            assertNull(management.updateAccess(lease, people.users.single(), setOf("tasks.read"), true))
+            val data = management.load(lease, ManagementPage.Reports) as ManagementResult.Reports
+            val report = data.reports.single()
+            assertEquals("sample", report.evidence?.text)
+            val decision = ReportDecision(report, ReportAction.Dismiss)
+            assertNull(management.resolve(lease, decision))
+            assertEquals(listOf(decision.key), keys)
+            secrets.value = account.copy(identity = account.identity.copy(systemAdmin = false))
+            sessions.restore()
+            assertEquals("errors.forbidden", management.resolve(lease, decision)?.key?.webKey)
+            val member = requireNotNull(sessions.lease())
+            assertTrue(management.load(member, ManagementPage.People) is ManagementResult.Error)
+            assertEquals("errors.forbidden", management.resolve(member, decision)?.key?.webKey)
+            assertEquals(1, keys.size)
+        } finally { http.close() }
+    }
+
+    @Test
     fun profileSaveUsesActualApiAndReloadsNativeBindingAndLiveCapabilities() = runTest {
         val secrets = FeatureSessionSecrets(featureRecord())
         var identity = featureRecord().identity
