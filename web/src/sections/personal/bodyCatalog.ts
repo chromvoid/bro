@@ -16,23 +16,28 @@ export const BODY_ASSETS: Record<'male' | 'female' | 'male_spartan', BodyAsset> 
   male: {
     template: 'male',
     characterId: 'sculpture',
-    modelUrl: new URL('../../assets/body/male.glb', import.meta.url).href,
-    animationUrl: new URL('../../assets/body/male-lookaround.glb', import.meta.url).href,
-    posterUrl: new URL('../../assets/body/male.webp', import.meta.url).href,
+    modelUrl: new URL('../../../../mobile/assets/body/male.glb', import.meta.url).href,
+    animationUrl: new URL('../../../../mobile/assets/body/male-lookaround.glb', import.meta.url)
+      .href,
+    posterUrl: new URL('../../../../mobile/assets/body/male.webp', import.meta.url).href,
   },
   female: {
     template: 'female',
     characterId: 'sculpture',
-    modelUrl: new URL('../../assets/body/female.glb', import.meta.url).href,
-    animationUrl: new URL('../../assets/body/female-lookaround.glb', import.meta.url).href,
-    posterUrl: new URL('../../assets/body/female.webp', import.meta.url).href,
+    modelUrl: new URL('../../../../mobile/assets/body/female.glb', import.meta.url).href,
+    animationUrl: new URL('../../../../mobile/assets/body/female-lookaround.glb', import.meta.url)
+      .href,
+    posterUrl: new URL('../../../../mobile/assets/body/female.webp', import.meta.url).href,
   },
   male_spartan: {
     template: 'male',
     characterId: 'spartan',
-    modelUrl: new URL('../../assets/body/male_spartan.glb', import.meta.url).href,
-    animationUrl: new URL('../../assets/body/male_spartan-lookaround.glb', import.meta.url).href,
-    posterUrl: new URL('../../assets/body/male_spartan.webp', import.meta.url).href,
+    modelUrl: new URL('../../../../mobile/assets/body/male_spartan.glb', import.meta.url).href,
+    animationUrl: new URL(
+      '../../../../mobile/assets/body/male_spartan-lookaround.glb',
+      import.meta.url,
+    ).href,
+    posterUrl: new URL('../../../../mobile/assets/body/male_spartan.webp', import.meta.url).href,
   },
 }
 

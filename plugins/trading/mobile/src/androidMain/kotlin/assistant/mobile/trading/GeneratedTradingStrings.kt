@@ -1,4 +1,4 @@
-// Generated from plugins/trading/web/labels.json by python3 web/tooling/generate_android_strings.py; do not edit.
+// Generated from plugins/trading/mobile/labels.json by python3 mobile/assets/generate_strings.py; do not edit.
 package assistant.mobile.trading
 
 /** Keys and printf argument signatures match the trading web module. */

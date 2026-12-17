@@ -27,7 +27,6 @@ function pluginSources(): string[] {
 it('keeps authored runtime palette values in the shared CSS tokens', () => {
   const violations = [...sources(join(repository, 'web/src')), ...pluginSources()].flatMap(
     (path) => {
-      if (relative(repository, path) === 'web/src/design/tokens.css') return []
       return readFileSync(path, 'utf8')
         .split('\n')
         .flatMap((line, index) => {

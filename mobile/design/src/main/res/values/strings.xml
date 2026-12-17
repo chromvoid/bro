@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from web/src/i18n.ts and component-scoped locale imports by python3 web/tooling/generate_android_strings.py; do not edit. -->
+<!-- Generated from mobile/assets/locales by python3 mobile/assets/generate_strings.py; do not edit. -->
 <resources>
     <string name="ambient_audio_title" formatted="false">"Фоновая запись окружения"</string>
     <string name="ambient_audio_description" formatted="false">"После явного запуска приложение слушает микрофон, включая голоса окружающих людей, сохраняет фрагменты с речью и отправляет сжатое аудио на сервер пакетами до 30 секунд. Долгие паузы не сохраняются. Предупредите участников разговора. Аудио и расшифровки доступны в разделе «Записи». Автоматические действия по разговорам не выполняются."</string>

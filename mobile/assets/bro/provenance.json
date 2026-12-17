@@ -8,13 +8,13 @@
     "concept": "docs/design/brand/bro/second-opinion/concepts/a-symbol.svg",
     "kit": "docs/design/brand/bro/second-opinion/kit/",
     "generator": "docs/design/brand/bro/second-opinion/build_kit.py",
-    "command": "python3 docs/design/brand/bro/second-opinion/build_kit.py --app web/src/assets/bro --display server/display/fonts",
+    "command": "python3 docs/design/brand/bro/second-opinion/build_kit.py --app mobile/assets/bro --display server/display/fonts",
     "skill": "https://github.com/kaankiziltug/logo-design-skill/blob/main/skills/logo-design/SKILL.md",
     "skill_revision": "0ecf52e9a4b3ac92b714f7cc6e3148ab8c774134"
   },
   "palette": {
-    "source": "web/src/design/tokens.css",
-    "snapshot": "web/src/design/palette.generated.json",
+    "source": "mobile/assets/tokens.css",
+    "snapshot": "mobile/assets/palette.generated.json",
     "background_role": "icon-background",
     "foreground_role": "icon-foreground"
   },

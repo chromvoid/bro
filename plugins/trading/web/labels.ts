@@ -1,4 +1,4 @@
-import strings from './labels.json'
+import strings from '../mobile/labels.json'
 
 /**
  * Russian texts of the trading UI, the same as the Kotlin module's resources. Placeholders are

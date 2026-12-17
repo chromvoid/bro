@@ -1,4 +1,4 @@
-// Generated from web/src/styles.css by python3 web/tooling/generate_palette.py; do not edit.
+// Generated from mobile/assets/typography.css by python3 mobile/assets/palette.py; do not edit.
 package assistant.mobile.core
 
 /** Web html font-size policy normalized to the default browser reference of 16px. */

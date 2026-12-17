@@ -94,9 +94,9 @@ MPFB-графика и производные скульптуры — CC0-1.0 (
 Три сценария, авторская обработка спартанца и коррекции — работа проекта;
 исходная геометрия тела сохраняет указанное выше CC0-происхождение.
 Rokoko LookingAround разрешена издателем для коммерческих проектов; это отдельное
-разрешение, не CC0. [Источник и условия](../../../../tools/assets/ROKOKO_ANIMATION_NOTICE.md).
+разрешение, не CC0. [Источник и условия](../../../tools/assets/ROKOKO_ANIMATION_NOTICE.md).
 Исторический Quaternius notice сохраняется в
-[tools/assets](../../../../tools/assets/QUATERNIUS_ANIMATION_NOTICE.md).
+[tools/assets](../../../tools/assets/QUATERNIUS_ANIMATION_NOTICE.md).
 Исходные FBX и архив Rokoko не публикуются как артефакты CI.
 
 ## Воспроизведение и художественная приёмка

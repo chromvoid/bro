@@ -6,7 +6,7 @@
  * and once the view is ready a tap reaches the app while Bro still smiles. Plain CSS: the shared
  * tokens load here too, light and dark.
  */
-@import './design/tokens.css';
+@import '../../mobile/assets/tokens.css';
 
 #boot {
   position: fixed;

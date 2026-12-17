@@ -44,7 +44,7 @@ The InBody character in the web client and its isolated preview use Quaternius U
 Library Standard v3.0, `Idle_Loop`, licensed CC0 1.0 Universal. Source, exact
 resource hashes, and upstream notice: `tools/assets/QUATERNIUS_ANIMATION_NOTICE.md`.
 The downloaded source files stay outside Git. The separately retargeted CC0
-`male-idle.glb` and `female-idle.glb` are shipped under `web/src/assets/body/`,
+`male-idle.glb` and `female-idle.glb` are shipped under `mobile/assets/body/`,
 with their source and output hashes in the versioned asset manifest.
 
 The isolated InBody character preview uses CMU Graphics Lab Motion Capture
@@ -184,7 +184,7 @@ independent field cross-check are retained in [shell/docs/even-g2.md](shell/docs
 ## Native mobile clients
 
 Android navigation uses Lucide geometry from the locked `@lucide/vue` 1.48.0 package,
-converted to VectorDrawable by `web/tooling/generate_android_icons.mjs`. Lucide's ISC
+stored in `mobile/assets/lucide.json` and converted to VectorDrawable by `mobile/assets/icons.mjs`. Lucide's ISC
 license and the retained Feather MIT notice ship in the APK at `licenses/Lucide-LICENSE.txt`.
 
 Android typography uses Inter **4.1** by Rasmus Andersson, under the **SIL Open Font
@@ -236,7 +236,7 @@ at `body/licenses/Filament-LICENSE.txt`.
 The native figure downloads the same unchanged MPFB models, embedded textures,
 WebP posters and retargeted Rokoko lookaround clips as the web client. Their
 existing provenance and separate CC0 / MPFB / Rokoko terms remain in
-`web/src/assets/body` and `tools/assets/ROKOKO_ANIMATION_NOTICE.md`.
+`mobile/assets/body` and `tools/assets/ROKOKO_ANIMATION_NOTICE.md`.
 The native APK includes the original `LICENSE.CC0.md`, `LICENSE.MPFB.md` and
 `ROKOKO_ANIMATION_NOTICE.md` under `body/licenses/`; models and images are cached
 from the server rather than bundled in the APK.
@@ -267,7 +267,7 @@ files. Node dependencies are installed, not vendored into Git. Python `jsonschem
 Графические ресурсы MakeHuman/MPFB 2.0.17, ревизия
 `afb9f530a7c2741dedb8df0ebae2e0b183caec21`: **CC0-1.0**. Модели и постеры
 производны от базовой сетки, macro targets и весов стандартного rig. Происхождение,
-полные лицензии и воспроизводимый экспорт: [web/src/assets/body](web/src/assets/body/README.md).
+полные лицензии и воспроизводимый экспорт: [mobile/assets/body](mobile/assets/body/README.md).
 Blender 5.2.0 LTS и Python-код MPFB (GPLv3) — внешние инструменты подготовки;
 их программный код не включён в web runtime.
 

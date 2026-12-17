@@ -46,7 +46,7 @@ export default defineConfig({
     vue(),
     tailwindcss(),
     VueI18nPlugin({
-      include: [fileURLToPath(new URL('./src/locales/**', import.meta.url))],
+      include: [fileURLToPath(new URL('../mobile/assets/locales/**', import.meta.url))],
       runtimeOnly: true,
       compositionOnly: true,
       dropMessageCompiler: true,
@@ -58,7 +58,11 @@ export default defineConfig({
     servedAssets(),
   ],
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@/assets/bro': fileURLToPath(new URL('../mobile/assets/bro', import.meta.url)),
+      '@/locales': fileURLToPath(new URL('../mobile/assets/locales', import.meta.url)),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
     // Plugin modules live in plugins/<id>/web, outside this package: their imports of shared
     // libraries resolve here, so the app and every module use one copy.
     dedupe: ['vue', 'zod', '@lucide/vue', '@vueuse/core', 'reka-ui', 'vitest'],

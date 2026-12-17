@@ -1,0 +1,8 @@
+@layer base {
+  html {
+    /* Every size is in rem, so the whole layout grows with this. It follows the system's text
+       size halfway and stops at 125% (20 px), where every screen is checked (e2e/a11y.spec.ts):
+       a larger system size never breaks the layout. 100% is the default font size. */
+    font-size: min(calc((100% * var(--system-text-scale) + 16px) / 2), 20px);
+  }
+}

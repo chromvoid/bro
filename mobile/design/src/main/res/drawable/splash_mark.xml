@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from web/src/design/tokens.css by python3 web/tooling/generate_palette.py; do not edit palette values. The mark is web/src/assets/bro/moods.json. -->
+<!-- Generated from mobile/assets/tokens.css by python3 mobile/assets/palette.py; do not edit palette values. The mark is mobile/assets/bro/moods.json. -->
 <!-- 288 dp is the size Android 12 gives a splash icon, larger than lint likes for vectors. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="VectorRaster" android:width="288dp" android:height="288dp"

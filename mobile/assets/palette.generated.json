@@ -1,5 +1,5 @@
 {
-  "_generated": "Generated from web/src/design/tokens.css by python3 web/tooling/generate_palette.py; do not edit palette values.",
+  "_generated": "Generated from mobile/assets/tokens.css by python3 mobile/assets/palette.py; do not edit palette values.",
   "icon_background": "#5863A5",
   "icon_foreground": "#F7F8FA",
   "light": {

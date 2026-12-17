@@ -1,11 +1,11 @@
 import { createI18n } from 'vue-i18n'
-import ru from './locales/ru.json'
-import clarifications from './locales/clarification-ru.json'
-import activityDay from './locales/activity-day-ru.json'
-import activityDetail from './locales/activity-detail-ru.json'
-import activityNative from './locales/activity-native-ru.json'
-import activityRedesign from './locales/activity-redesign-ru.json'
-import activityWorkout from './locales/activity-workout-ru.json'
+import ru from '@/locales/ru.json'
+import clarifications from '@/locales/clarification-ru.json'
+import activityDay from '@/locales/activity-day-ru.json'
+import activityDetail from '@/locales/activity-detail-ru.json'
+import activityNative from '@/locales/activity-native-ru.json'
+import activityRedesign from '@/locales/activity-redesign-ru.json'
+import activityWorkout from '@/locales/activity-workout-ru.json'
 
 // The default rule picks English forms; Russian needs one/few/many, optionally after a zero form.
 const russian = new Intl.PluralRules('ru')

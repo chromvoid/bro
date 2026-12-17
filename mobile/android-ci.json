@@ -180,7 +180,7 @@
       "mobile/androidApp/src/main/kotlin/assistant/mobile/android/body/",
       "mobile/androidApp/src/main/materials/body/",
       "mobile/androidApp/src/main/assets/body/",
-      "web/src/assets/body/",
+      "mobile/assets/body/",
       "tools/assets/ROKOKO_ANIMATION_NOTICE.md",
       "mobile/androidApp/src/androidTest/kotlin/assistant/mobile/android/NativeBodyAssetFixture.kt",
       "mobile/androidApp/src/main/kotlin/assistant/mobile/android/Personal*.kt",

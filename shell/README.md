@@ -127,8 +127,8 @@ Android показывает закрытые глаза Пушистика на
 Для света на Android 13+ используется AGSL, на предыдущих версиях — радиальный
 градиент. При отключённых анимациях и входе по ссылке или уведомлению сцены нет.
 
-iOS и браузер используют знак B⋮ и улыбку из `web/src/assets/bro/moods.json`.
-Цвета берутся из `web/src/design/tokens.css`.
+iOS и браузер используют знак B⋮ и улыбку из `mobile/assets/bro/moods.json`.
+Цвета берутся из `mobile/assets/tokens.css`.
 
 ## iOS
 
@@ -180,15 +180,15 @@ Relay проверяет App Attest, регистрирует APNs token и вы
 (`$(AppIdentifierPrefix)<bundle>.shared`). Для обоих targets нужны App Group и Keychain Sharing,
 для app — Push Notifications и App Attest. Debug использует development, Release — production;
 relay получает APNs environment `sandbox`/`production`. Иконка Bro — светлый знак B) на приглушённом
-синем фоне. Нейтральный прозрачный мастер — `web/src/assets/bro/symbol.png`, векторный
+синем фоне. Нейтральный прозрачный мастер — `mobile/assets/bro/symbol.png`, векторный
 исходник и происхождение лежат рядом. Вариант `symbol-small.png` с более толстой улыбкой
 и широким просветом используется для favicon 16 и 32 px; остальные размеры берут основной
 символ. Квадратные иконки iOS и Apple touch рисуют знак на 0.84 холста (около 65 % ширины),
 favicon — на весь холст.
 Для воспроизводимого обновления иконок из `shell/ios`: `swift tools/generate-icon.swift`.
 Генератор окрашивает альфа-канал мастера цветом `icon_foreground`, а фон берёт из
-`icon_background` в `web/src/design/palette.generated.json`; палитру предварительно обновляет
-`python3 web/tooling/generate_palette.py` из корня репозитория. Core Graphics создаёт
+`icon_background` в `mobile/assets/palette.generated.json`; палитру предварительно обновляет
+`python3 mobile/assets/palette.py` из корня репозитория. Core Graphics создаёт
 непрозрачные квадратные sRGB PNG для iOS (1024 × 1024), веб-приложения (192 и 512 px)
 и Apple touch (180 px), favicon ICO с размерами 16/32/48 px. Генератор измеряет силуэт
 и при необходимости уменьшает масштаб до безопасного круга maskable-иконки.

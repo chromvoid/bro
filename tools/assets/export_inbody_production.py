@@ -164,7 +164,7 @@ def main():
     fingerprints = {key: fingerprints[key] for key in RESOURCE_KEYS}
     prepared.sort(key=lambda row: RESOURCE_KEYS.index(row[0]))
     manifest['art_review'] = approval_record(args.review_approval, fingerprints)
-    if args.output.resolve() == (ROOT / 'web/src/assets/body').resolve() and manifest['art_review']['status'] != 'accepted':
+    if args.output.resolve() == (ROOT / 'mobile/assets/body').resolve() and manifest['art_review']['status'] != 'accepted':
         raise ValueError('Shipping assets requires approval of the exact candidate fingerprints')
     # Validate against exact candidate base files before replacing any output.
     import tempfile

@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-/** Generate Android VectorDrawables from the locked Lucide package's __iconData. */
-import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
-import { dirname, relative, resolve } from 'node:path'
+/** Check the mobile geometry against the locked upstream package. */
+import { deepStrictEqual } from 'node:assert'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
-const drawableDirectory = resolve(root, 'mobile/design/src/main/res/drawable')
 const assetDirectory = resolve(root, 'mobile/androidApp/src/main/assets')
 const licensePath = resolve(assetDirectory, 'licenses/Lucide-LICENSE.txt')
-const command = 'node web/tooling/generate_android_icons.mjs'
 const icons = [
   'house',
   'utensils',
@@ -179,49 +177,8 @@ function pathData([tag, attributes]) {
   }
 }
 
-function xmlAttribute(value) {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
-}
-
-function drawable(icon, version) {
-  if (icon.size !== 24 || !Array.isArray(icon.node) || icon.node.length === 0) {
-    throw new Error(`Expected 24px Lucide geometry for ${icon.name}`)
-  }
-  const paths = icon.node.map(
-    (node) => `    <path
-        android:strokeColor="@color/foreground"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="${xmlAttribute(pathData(node))}" />`,
-  )
-  return `<?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from @lucide/vue ${version}, ${icon.name}, by ${command}; do not edit.
-     Lucide ISC and Feather MIT notices: androidApp/src/main/assets/licenses/Lucide-LICENSE.txt -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-${paths.join('\n')}
-</vector>
-`
-}
-
-async function readExisting(path) {
-  try {
-    return await readFile(path, 'utf8')
-  } catch (error) {
-    if (error.code === 'ENOENT') return null
-    throw error
-  }
-}
-
 async function main() {
-  const { values } = parseArgs({
-    options: { check: { type: 'boolean' }, lucide: { type: 'string' } },
-  })
-  const lucide = resolve(values.lucide ?? resolve(root, 'web/node_modules/@lucide/vue'))
+  const lucide = resolve(root, 'web/node_modules/@lucide/vue')
   const lock = JSON.parse(await readFile(resolve(root, 'web/package-lock.json'), 'utf8'))
   const expectedVersion = lock.packages['node_modules/@lucide/vue']?.version
   const metadata = JSON.parse(await readFile(resolve(lucide, 'package.json'), 'utf8'))
@@ -233,43 +190,17 @@ async function main() {
   ) {
     throw new Error(`Expected @lucide/vue ${expectedVersion} (ISC), got ${metadata.version}`)
   }
-  const outputs = new Map()
+  const paths = {}
   for (const name of icons) {
     const moduleUrl = pathToFileURL(resolve(lucide, `dist/esm/icons/${name}.mjs`))
     const { __iconData } = await import(moduleUrl.href)
     if (__iconData?.name !== name) throw new Error(`Unexpected Lucide icon data for ${name}`)
-    const filename = `lucide_${name.replaceAll('-', '_')}.xml`
-    outputs.set(resolve(drawableDirectory, filename), drawable(__iconData, expectedVersion))
+    if (__iconData.size !== 24) throw new Error(`Expected 24px Lucide geometry for ${name}`)
+    paths[name] = __iconData.node.map(pathData)
   }
-  outputs.set(licensePath, await readFile(resolve(lucide, 'LICENSE'), 'utf8'))
-  const stale = []
-  for (const [path, expected] of outputs) {
-    if ((await readExisting(path)) === expected) continue
-    stale.push(path)
-    if (!values.check) {
-      await mkdir(dirname(path), { recursive: true })
-      await writeFile(path, expected)
-    }
-  }
-  const files = await readdir(drawableDirectory)
-  for (const filename of files) {
-    const path = resolve(drawableDirectory, filename)
-    const generatedIcon = filename.startsWith('lucide_') && filename.endsWith('.xml')
-    if (!generatedIcon || outputs.has(path)) continue
-    stale.push(path)
-    if (!values.check) await unlink(path)
-  }
-  if (values.check && stale.length > 0) {
-    const paths = stale.map((path) => relative(root, path)).join('\n')
-    throw new Error(`Stale Android icons; run ${command}:\n${paths}`)
-  }
-  console.log(
-    `Android icons ${values.check ? 'check passed' : 'generated'}: ` +
-      `${icons.length} icons, ${stale.length} ${values.check ? 'stale' : 'updated'} outputs`,
-  )
+  const catalog = JSON.parse(await readFile(resolve(root, 'mobile/assets/lucide.json'), 'utf8'))
+  deepStrictEqual(catalog, { source: metadata.name, version: expectedVersion, size: 24, paths })
+  deepStrictEqual(await readFile(licensePath), await readFile(resolve(lucide, 'LICENSE')))
 }
 
-main().catch((error) => {
-  console.error(`Icon generation error: ${error.message}`)
-  process.exitCode = 1
-})
+await main()

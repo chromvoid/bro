@@ -15,8 +15,8 @@ spec.loader.exec_module(strings)
 def source(overlays='...base, ...overlay'):
     return '''
 import { createI18n } from 'vue-i18n'
-import base from './locales/base.json'
-import overlay from './locales/overlay.json'
+import base from '@/locales/base.json'
+import overlay from '@/locales/overlay.json'
 const russian = new Intl.PluralRules('ru')
 const forms = { one: 0, few: 1, many: 2, other: 2, zero: 2, two: 2 } as const
 ''' + strings.RUSSIAN_RULE + '''
@@ -28,9 +28,14 @@ export const i18n = createI18n({
 
 
 class AndroidStringGenerationTests(unittest.TestCase):
+    def test_mobile_catalog_matches_web_messages_and_order(self):
+        self.assertEqual(strings.flatten(strings.effective_tree(strings.ROOT)),
+                         strings.flatten(strings.mobile.effective_tree(strings.ROOT)))
+
     def fixture(self, root, base, overlay):
-        locales = root / 'web/src/locales'
+        locales = root / 'mobile/assets/locales'
         locales.mkdir(parents=True)
+        (root / strings.SOURCE).parent.mkdir(parents=True)
         (root / strings.SOURCE).write_text(source())
         (locales / 'base.json').write_text(json.dumps(base))
         (locales / 'overlay.json').write_text(json.dumps(overlay))
@@ -43,7 +48,7 @@ class AndroidStringGenerationTests(unittest.TestCase):
         trading.write_text(json.dumps({'total': 'Стоимость портфеля'}))
 
     def locale(self, root, filename, messages):
-        path = root / 'web/src/locales' / filename
+        path = root / 'mobile/assets/locales' / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(messages))
         return path
@@ -114,7 +119,7 @@ class AndroidStringGenerationTests(unittest.TestCase):
             with self.assertRaises(strings.StringsError) as raised:
                 strings.effective_tree(root)
             message = str(raised.exception)
-            for expected in ('personal.title', 'web/src/locales/first.json', 'web/src/locales/second.json',
+            for expected in ('personal.title', 'mobile/assets/locales/first.json', 'mobile/assets/locales/second.json',
                              'web/src/first.json.vue', 'web/src/second.json.vue'):
                 self.assertIn(expected, message)
 
@@ -126,7 +131,7 @@ class AndroidStringGenerationTests(unittest.TestCase):
             self.component(root, 'Profile.vue', "import messages from '@/locales/scoped.json'")
             with self.assertRaises(strings.StringsError) as raised:
                 strings.effective_tree(root)
-            for expected in ('personal.title', strings.SOURCE, 'web/src/locales/scoped.json'):
+            for expected in ('personal.title', strings.SOURCE, 'mobile/assets/locales/scoped.json'):
                 self.assertIn(expected, str(raised.exception))
 
     def test_structural_collisions_do_not_replace_a_namespace_or_an_array(self):
@@ -148,7 +153,7 @@ class AndroidStringGenerationTests(unittest.TestCase):
             self.fixture(root, {'app': {'title': 'Bro'}}, {})
             locale = self.locale(root, 'shared.json', {'shared': {'label': 'Общее'}})
             second = self.component(root, 'sections/personal/Second.vue',
-                                    'import /* locale */ second from "../../locales/shared.json";')
+                                    'import /* locale */ second from "../../../../mobile/assets/locales/shared.json";')
             first = self.component(root, 'First.vue', "import first from '@/locales/shared.json'")
             self.assertEqual(strings.scoped_locale_imports(root), {locale: [first, second]})
             self.assertEqual(strings.flatten(strings.effective_tree(root)), {'app.title': 'Bro', 'shared.label': 'Общее'})

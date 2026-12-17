@@ -275,7 +275,7 @@ def validate_promoted(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-directory', type=Path, default=ROOT / 'runtime/inbody-rokoko')
-    parser.add_argument('--output-directory', type=Path, default=ROOT / 'web/src/assets/body')
+    parser.add_argument('--output-directory', type=Path, default=ROOT / 'mobile/assets/body')
     parser.add_argument('--source-fbx', type=Path, help='Optionally verify the local original recording')
     parser.add_argument('--source-archive', type=Path, help='Optionally verify the original download archive')
     parser.add_argument('--write', action='store_true', help='Promote after visual acceptance; otherwise validate only')

@@ -1,4 +1,4 @@
-// Generated from web/src/i18n.ts and component-scoped locale imports by python3 web/tooling/generate_android_strings.py; do not edit.
+// Generated from mobile/assets/locales by python3 mobile/assets/generate_strings.py; do not edit.
 package assistant.mobile.design
 
 import android.annotation.SuppressLint

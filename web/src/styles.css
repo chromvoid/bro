@@ -3,7 +3,8 @@
 @import '@fontsource-variable/inter';
 @import 'vue-sonner/style.css';
 @import './design/shadcn-vue.css';
-@import './design/tokens.css';
+@import '../../mobile/assets/tokens.css';
+@import '../../mobile/assets/typography.css';
 
 /* Client modules of plugins (plugins/<id>/web) are part of this bundle. */
 @source '../../plugins/*/web/**/*.{ts,vue}';
@@ -135,10 +136,6 @@
     @apply border-border outline-ring/50;
   }
   html {
-    /* Every size is in rem, so the whole layout grows with this. It follows the system's text
-       size halfway and stops at 125% (20 px), where every screen is checked (e2e/a11y.spec.ts):
-       a larger system size never breaks the layout. 100% is the default font size. */
-    font-size: min(calc((100% * var(--system-text-scale) + 16px) / 2), 20px);
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }

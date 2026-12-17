@@ -832,7 +832,7 @@ def prepare_body_fixtures(adb, server, serial, *, env):
     selected = [str(adb), '-P', str(server), '-s', serial]
     destination = 'files/body-fixtures'
     run(selected + ['shell', 'run-as', MOBILE.application_id, 'mkdir', '-p', destination], env=env)
-    sources = sorted((ROOT / 'web/src/assets/body').iterdir())
+    sources = sorted((ROOT / 'mobile/assets/body').iterdir())
     sources.append(ROOT / 'tools/assets/ROKOKO_ANIMATION_NOTICE.md')
     count, size = 0, 0
     for source in sources:

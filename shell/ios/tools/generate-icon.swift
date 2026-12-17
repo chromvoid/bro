@@ -2,7 +2,7 @@
 // Run from shell/ios: swift tools/generate-icon.swift
 // Outputs: iOS 1024, PWA 192/512, Apple touch 180, favicon ICO 16/32/48.
 // Android uses its own Pushistik artwork.
-// Palette values come from tokens.css via web/tooling/generate_palette.py.
+// Palette values come from tokens.css via mobile/assets/palette.py.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -30,7 +30,7 @@ let repository = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 let masters = Dictionary(uniqueKeysWithValues: IconTemplate.allCases.map { template in
-    let sourceURL = repository.appendingPathComponent("web/src/assets/bro/\(template.rawValue)")
+    let sourceURL = repository.appendingPathComponent("mobile/assets/bro/\(template.rawValue)")
     guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
           let master = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
         fatalError("Could not read the tracked Bro template: \(sourceURL.path)")
@@ -43,13 +43,13 @@ let masters = Dictionary(uniqueKeysWithValues: IconTemplate.allCases.map { templ
 
 let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 let rgbaBitmap = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-let paletteURL = repository.appendingPathComponent("web/src/design/palette.generated.json")
+let paletteURL = repository.appendingPathComponent("mobile/assets/palette.generated.json")
 let palette = try JSONDecoder().decode(IconPalette.self, from: Data(contentsOf: paletteURL))
 
 func paletteColor(_ value: String) -> CGColor {
     guard value.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil,
           let encoded = UInt32(value.dropFirst(), radix: 16) else {
-        fatalError("Invalid generated icon color; run python3 web/tooling/generate_palette.py")
+        fatalError("Invalid generated icon color; run python3 mobile/assets/palette.py")
     }
     return CGColor(srgbRed: CGFloat((encoded >> 16) & 255) / 255,
                    green: CGFloat((encoded >> 8) & 255) / 255,

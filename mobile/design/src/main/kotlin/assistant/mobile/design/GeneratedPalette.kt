@@ -1,4 +1,4 @@
-// Generated from web/src/design/tokens.css by python3 web/tooling/generate_palette.py; do not edit palette values.
+// Generated from mobile/assets/tokens.css by python3 mobile/assets/palette.py; do not edit palette values.
 package assistant.mobile.design
 
 import androidx.compose.ui.graphics.Color

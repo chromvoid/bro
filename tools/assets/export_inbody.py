@@ -4,7 +4,7 @@ Example (MPFB checkout is an external build dependency, never vendored):
   BLENDER_USER_RESOURCES="$PWD/runtime/inbody-model/blender" blender -b --factory-startup \
     --python tools/assets/export_inbody.py -- --source runtime/inbody-model/mpfb2
 
-See web/src/assets/body/README.md for provenance and calibration.
+See mobile/assets/body/README.md for provenance and calibration.
 """
 import argparse
 import hashlib
@@ -24,7 +24,7 @@ REVISION = 'afb9f530a7c2741dedb8df0ebae2e0b183caec21'
 ROOT = Path(__file__).resolve().parents[2]
 args = argparse.ArgumentParser()
 args.add_argument('--source', type=Path, required=True)
-args.add_argument('--output', type=Path, default=ROOT / 'web/src/assets/body')
+args.add_argument('--output', type=Path, default=ROOT / 'mobile/assets/body')
 args.add_argument('--review', type=Path, default=ROOT / 'runtime/inbody-model/review')
 args.add_argument('--quick', action='store_true', help='Render only neutral posters for art iteration')
 args = args.parse_args(sys.argv[sys.argv.index('--') + 1:])

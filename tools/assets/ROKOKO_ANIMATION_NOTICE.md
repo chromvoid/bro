@@ -45,7 +45,7 @@
 длительность, частоту, конечность чисел, нормализацию вращений и отсутствие
 изменения масштаба костей. Без `--write` он только проверяет ресурсы.
 После визуальной приёмки `--write` добавляет два файла и отдельный
-`web/src/assets/body/rokoko-lookaround.json` с происхождением и хешами.
+`mobile/assets/body/rokoko-lookaround.json` с происхождением и хешами.
 Прежние `manifest.json` и `*-idle.glb` Quaternius не изменяются.
 
 Численные проверки подтверждают целостность переноса, но не заменяют просмотр
@@ -56,7 +56,7 @@
 Команды выполняются из корня репозитория. Нужны Blender 5.2 LTS, `.venv`
 проекта и исходные `character.blend` обеих фигур из существующей сборки
 `tools/assets/export_inbody_production.py`. Они должны соответствовать
-базовым `web/src/assets/body/male.glb` и `female.glb`; проверка хешей не допускает
+базовым `mobile/assets/body/male.glb` и `female.glb`; проверка хешей не допускает
 перенос записи на другую версию модели. Рабочие файлы остаются в игнорируемом `runtime/`.
 
 Загрузка архива и извлечение только выбранного FBX с проверкой хешей:
@@ -87,7 +87,7 @@ BLENDER_USER_RESOURCES="$PWD/runtime/inbody-model/blender" \
 blender -b --factory-startup --python-exit-code 1 \
   --python tools/assets/import_inbody_rokoko_idle.py -- \
   --source "$rokoko_source" \
-  --base web/src/assets/body/male.glb \
+  --base mobile/assets/body/male.glb \
   --blend runtime/inbody-character/review/character.blend \
   --output runtime/inbody-rokoko/male --start-frame 150 --end-frame 960 --render
 
@@ -95,7 +95,7 @@ BLENDER_USER_RESOURCES="$PWD/runtime/inbody-model/blender" \
 blender -b --factory-startup --python-exit-code 1 \
   --python tools/assets/import_inbody_rokoko_idle.py -- \
   --source "$rokoko_source" \
-  --base web/src/assets/body/female.glb \
+  --base mobile/assets/body/female.glb \
   --blend runtime/inbody-character/female/review/character.blend \
   --output runtime/inbody-rokoko/female --start-frame 150 --end-frame 960 --render
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from web/src/design/tokens.css by python3 web/tooling/generate_palette.py; do not edit palette values. -->
+<!-- Generated from mobile/assets/tokens.css by python3 mobile/assets/palette.py; do not edit palette values. -->
 <resources>
     <color name="accent">#FF353741</color>
     <color name="accent_foreground">#FFE0E1E5</color>

@@ -64,10 +64,10 @@ val buildTinyAsr = tasks.register<BuildTinyAsr>("buildTinyAsr") {
 }
 val speechModel = JsonSlurper().parse(rootProject.file("tinyasr/model.json")) as Map<*, *>
 val prepareBodyJniFixture = tasks.register<PrepareBodyJniFixture>("prepareBodyJniFixture") {
-    fixtureFiles.from(repositoryRoot.resolve("web/src/assets/body/male.glb"),
-        repositoryRoot.resolve("web/src/assets/body/male-lookaround.glb"),
-        repositoryRoot.resolve("web/src/assets/body/LICENSE.CC0.md"),
-        repositoryRoot.resolve("web/src/assets/body/LICENSE.MPFB.md"),
+    fixtureFiles.from(repositoryRoot.resolve("mobile/assets/body/male.glb"),
+        repositoryRoot.resolve("mobile/assets/body/male-lookaround.glb"),
+        repositoryRoot.resolve("mobile/assets/body/LICENSE.CC0.md"),
+        repositoryRoot.resolve("mobile/assets/body/LICENSE.MPFB.md"),
         repositoryRoot.resolve("tools/assets/ROKOKO_ANIMATION_NOTICE.md"))
     outputDirectory.set(layout.buildDirectory.dir("generated/bodyJniTestAssets"))
 }
@@ -263,7 +263,7 @@ val compileBodyMaterials = tasks.register<CompileBodyMaterials>("compileBodyMate
     compiler.set(layout.file(providers.environmentVariable("FILAMENT_MATC").map { file(it) }))
     compilerVersion.set(providers.environmentVariable("FILAMENT_VERSION"))
     runtimeVersion.set(libs.versions.filament)
-    noticeFiles.from(rootProject.fileTree("../web/src/assets/body") { include("LICENSE.*.md") },
+    noticeFiles.from(rootProject.fileTree("../mobile/assets/body") { include("LICENSE.*.md") },
         rootProject.file("../tools/assets/ROKOKO_ANIMATION_NOTICE.md"))
     outputDirectory.set(layout.buildDirectory.dir("generated/bodyMaterials/assets"))
 }

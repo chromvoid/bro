@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from plugins/trading/web/labels.json by python3 web/tooling/generate_android_strings.py; do not edit. -->
+<!-- Generated from plugins/trading/mobile/labels.json by python3 mobile/assets/generate_strings.py; do not edit. -->
 <resources>
     <string name="trading_tab_portfolio" formatted="false">"Портфель"</string>
     <string name="trading_tab_orders" formatted="false">"Ордера"</string>

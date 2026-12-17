@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const source = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../../mobile/assets/tokens.css', import.meta.url), 'utf8')
 
 type Color = [number, number, number]
 type Tokens = Record<string, Color>

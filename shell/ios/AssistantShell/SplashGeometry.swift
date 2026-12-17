@@ -1,4 +1,4 @@
-// Generated from web/src/design/tokens.css by python3 web/tooling/generate_palette.py; do not edit palette values. The mark is web/src/assets/bro/moods.json.
+// Generated from mobile/assets/tokens.css by python3 mobile/assets/palette.py; do not edit palette values. The mark is mobile/assets/bro/moods.json.
 import CoreGraphics
 
 /// The dots and the thirds of ")" they flow into, in the mark's 256-unit box (SplashOverlay).
