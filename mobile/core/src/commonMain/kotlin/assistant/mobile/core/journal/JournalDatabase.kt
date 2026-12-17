@@ -12,7 +12,6 @@ import androidx.room.RoomDatabaseConstructor
 import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "submissions", primaryKeys = ["instance", "origin", "userId", "key"])
@@ -139,4 +138,4 @@ expect object JournalDatabaseConstructor : RoomDatabaseConstructor<JournalDataba
 
 /** Platform code supplies a private, backup-excluded path; SQLite is bundled on every target. */
 fun buildJournalDatabase(builder: RoomDatabase.Builder<JournalDatabase>): JournalDatabase =
-    builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).build()
+    builder.setDriver(BundledSQLiteDriver()).build()

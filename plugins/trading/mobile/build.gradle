@@ -3,7 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 def jvmOnly = providers.gradleProperty('mobileJvmOnly').map { it.toBoolean() }.getOrElse(false)
-if (!jvmOnly) {
+def iosOnly = providers.gradleProperty('mobileIosOnly').map { it.toBoolean() }.getOrElse(false)
+def withAndroid = !jvmOnly && !iosOnly
+if (iosOnly) dependencyLocking { lockFile = file('gradle-ios.lockfile') }
+if (withAndroid) {
     apply plugin: 'com.android.kotlin.multiplatform.library'
     apply plugin: 'org.jetbrains.kotlin.plugin.compose'
     composeCompiler {
@@ -13,7 +16,11 @@ if (!jvmOnly) {
 kotlin {
     jvmToolchain(21)
     jvm()
-    if (!jvmOnly) {
+    if (iosOnly) {
+        iosArm64()
+        iosSimulatorArm64()
+    }
+    if (withAndroid) {
         android {
             namespace = 'assistant.mobile.trading'
             compileSdk = 37
@@ -33,7 +40,7 @@ kotlin {
             implementation libs.coroutines.test
         }
         jvmTest.resources.srcDir(rootProject.file('../plugins/trading/package'))
-        if (!jvmOnly) {
+        if (withAndroid) {
             androidMain.dependencies {
                 implementation project(':design')
                 implementation libs.compose.ui

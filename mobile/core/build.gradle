@@ -4,11 +4,18 @@ plugins {
     alias(libs.plugins.ksp)
 }
 def jvmOnly = providers.gradleProperty('mobileJvmOnly').map { it.toBoolean() }.getOrElse(false)
-if (!jvmOnly) apply plugin: 'com.android.kotlin.multiplatform.library'
+def iosOnly = providers.gradleProperty('mobileIosOnly').map { it.toBoolean() }.getOrElse(false)
+def withAndroid = !jvmOnly && !iosOnly
+if (iosOnly) dependencyLocking { lockFile = file('gradle-ios.lockfile') }
+if (withAndroid) apply plugin: 'com.android.kotlin.multiplatform.library'
 kotlin {
     jvmToolchain(21)
     jvm()
-    if (!jvmOnly) {
+    if (iosOnly) {
+        iosArm64()
+        iosSimulatorArm64()
+    }
+    if (withAndroid) {
         android {
             namespace = 'assistant.mobile.core'
             compileSdk = 37
@@ -26,6 +33,7 @@ kotlin {
             implementation libs.markdown
             implementation libs.sqlite.bundled
         }
+        if (iosOnly) iosMain.dependencies { implementation libs.ktor.client.darwin }
         commonTest.dependencies { implementation libs.kotlin.test }
         jvmTest.dependencies {
             implementation libs.kotlin.test.junit
@@ -37,6 +45,10 @@ kotlin {
 }
 dependencies {
     add('kspJvm', libs.room.compiler)
-    if (!jvmOnly) add('kspAndroid', libs.room.compiler)
+    if (iosOnly) {
+        add('kspIosArm64', libs.room.compiler)
+        add('kspIosSimulatorArm64', libs.room.compiler)
+    }
+    if (withAndroid) add('kspAndroid', libs.room.compiler)
 }
 ksp { arg('room.schemaLocation', "$projectDir/schemas") }
