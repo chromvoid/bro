@@ -20,10 +20,13 @@ data class HealthRange(val end: String, val days: Int) {
 
 data class HealthSeries(
     val values: List<Double?>,
-    val nutrition: FoodStatsDay? = null,
+    val nutritionDays: List<FoodStatsDay> = emptyList(),
     val minutes: String? = null,
     val metric: PersonalMetric? = null,
-)
+    val partialDays: Set<String> = emptySet(),
+) {
+    val nutrition: FoodStatsDay? get() = nutritionDays.lastOrNull()
+}
 
 val WidgetId.metricKey: String? get() = when (this) {
     WidgetId.Steps -> "steps"
@@ -36,9 +39,14 @@ val WidgetId.metricKey: String? get() = when (this) {
 
 private fun PersonalMetric.reading() = value?.toDoubleOrNull()?.takeIf { it.isFinite() && status == "available" }
 
+val PersonalMetric.isPartialTotal: Boolean get() =
+    kind in setOf("steps", "sleep", "active_energy") &&
+        (complete == false || resolution?.coverage?.complete == false || resolution?.status == "partial")
+
 internal fun HealthRange.personalSeries(rows: List<PersonalResolvedDay>, key: String): HealthSeries {
     val daily = rows.filter { it.metric.kind == key }.associate { it.date to it.metric }
-    return HealthSeries(dates.map { daily[it]?.reading() }, metric = daily[end])
+    return HealthSeries(dates.map { daily[it]?.reading() }, metric = daily[end],
+        partialDays = daily.filterValues { it.reading() != null && it.isPartialTotal }.keys)
 }
 
 internal fun HealthRange.workoutSeries(manual: List<ActivitySession>, devices: List<DeviceWorkout>): HealthSeries {
@@ -124,7 +132,8 @@ class HealthController(
                     val rows = decodeFoodStatsRange(response.body).days
                     require(rows.map { it.date } == range.dates)
                     HealthSeries(rows.map { day -> day.energy?.takeIf { day.logged && !it.unknown }?.known?.toDoubleOrNull() },
-                        nutrition = rows.last())
+                        nutritionDays = rows, partialDays = rows.filter { it.logged && it.energy?.complete == false }
+                            .mapTo(mutableSetOf()) { it.date })
                 }
                 WidgetId.Workouts -> coroutineScope {
                     val period = ActivityRange(from, to)

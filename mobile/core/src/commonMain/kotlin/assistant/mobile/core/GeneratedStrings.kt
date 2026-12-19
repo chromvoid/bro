@@ -16913,21 +16913,9 @@ object GeneratedStrings {
             key = StringKey("widgets.add", "widgets_add", emptyList(), 1),
             text = "Добавить",
         )
-        val `pin`: LocalizedString get() = LocalizedString(
-            key = StringKey("widgets.pin", "widgets_pin", emptyList(), 1),
-            text = "Закрепить на Обзоре",
-        )
-        val `pinned`: LocalizedString get() = LocalizedString(
-            key = StringKey("widgets.pinned", "widgets_pinned", emptyList(), 1),
-            text = "На Обзоре",
-        )
         val `food`: LocalizedString get() = LocalizedString(
             key = StringKey("widgets.food", "widgets_food", emptyList(), 1),
             text = "+ Еда",
-        )
-        val `all`: LocalizedString get() = LocalizedString(
-            key = StringKey("widgets.all", "widgets_all", emptyList(), 1),
-            text = "Все разделы",
         )
         val `sources`: LocalizedString get() = LocalizedString(
             key = StringKey("widgets.sources", "widgets_sources", emptyList(), 1),
@@ -16935,7 +16923,7 @@ object GeneratedStrings {
         )
         val `goals`: LocalizedString get() = LocalizedString(
             key = StringKey("widgets.goals", "widgets_goals", emptyList(), 1),
-            text = "Цели и настройки",
+            text = "Цели",
         )
         val `week`: LocalizedString get() = LocalizedString(
             key = StringKey("widgets.week", "widgets_week", emptyList(), 1),
@@ -16945,9 +16933,9 @@ object GeneratedStrings {
             key = StringKey("widgets.month", "widgets_month", emptyList(), 1),
             text = "30 дней",
         )
-        val `recovery`: LocalizedString get() = LocalizedString(
-            key = StringKey("widgets.recovery", "widgets_recovery", emptyList(), 1),
-            text = "Сон и восстановление",
+        val `activeKcal`: LocalizedString get() = LocalizedString(
+            key = StringKey("widgets.activeKcal", "widgets_active_kcal", emptyList(), 1),
+            text = "Активные ккал",
         )
         val `activity`: LocalizedString get() = LocalizedString(
             key = StringKey("widgets.activity", "widgets_activity", emptyList(), 1),

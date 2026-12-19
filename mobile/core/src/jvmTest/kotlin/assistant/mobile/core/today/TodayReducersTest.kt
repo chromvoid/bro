@@ -19,13 +19,14 @@ class TodayReducersTest {
         val steps = assistant.mobile.core.personal.PersonalMetric("steps", "available", "1250", "steps")
         val series = week.personalSeries(listOf(
             assistant.mobile.core.personal.PersonalResolvedDay(week.start, steps.copy(status = "conflict")),
-            assistant.mobile.core.personal.PersonalResolvedDay(week.end, steps),
+            assistant.mobile.core.personal.PersonalResolvedDay(week.end, steps.copy(complete = false)),
         ), "steps")
         assertEquals(listOf(null, null, null, null, null, null, 1250.0), series.values)
+        assertEquals(setOf(week.end), series.partialDays)
     }
 
     @Test
-    fun widgetOrderSurvivesRestartAndIsPrivateToEachAccountOriginAndSurface() {
+    fun widgetOrderSurvivesRestartAndIsPrivateToEachAccountAndOrigin() {
         val disk = mutableMapOf<String, String>()
         val user = AccountNamespace("test", "https://one.example", "a")
         fun store(account: AccountNamespace) = WidgetLayoutStore(account, disk::get) { key, value -> disk[key] = value }
@@ -35,8 +36,8 @@ class TodayReducersTest {
         assertEquals(listOf(WidgetId.Tasks, WidgetId.Summary), store(user).state.value.getValue(home).ids)
         assertEquals(initial, store(user.copy(userId = "b")).state.value.getValue(home))
         assertEquals(initial, store(user.copy(origin = "https://two.example")).state.value.getValue(home))
-        val health = WidgetSurface.Health
-        assertEquals(WidgetLayout.defaults(health), store(user).state.value.getValue(health))
+        assertEquals(1, disk.size)
+        assertEquals(true, disk.keys.single().endsWith("Overview"))
         store(user).save(home, initial.hide(WidgetId.Tasks).hide(WidgetId.Summary))
         assertEquals(emptyList(), store(user).state.value.getValue(home).ids)
     }

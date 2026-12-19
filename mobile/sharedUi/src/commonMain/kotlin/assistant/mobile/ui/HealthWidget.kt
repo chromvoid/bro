@@ -25,7 +25,7 @@ import assistant.mobile.design.Lucide
 internal fun HealthWidget(
     controller: HealthController, lease: SessionLease, id: WidgetId, range: HealthRange,
     scopes: List<String>, open: (Destination) -> Unit, overview: TodayQuery<PersonalOverview>?,
-    pinned: Boolean = false, pin: (() -> Unit)? = null, today: TodayState? = null,
+    today: TodayState? = null,
 ) = key(lease, range, id, "personal.read" in scopes) {
     val includeDevices = id == WidgetId.Workouts && "personal.read" in scopes
     val result by remember { controller.series(lease, range, id, includeDevices) }
@@ -144,15 +144,12 @@ internal fun HealthWidget(
                     if (kind != null && overview?.error != null) controller.retryOverview()
                 }) { Text(GeneratedStrings.Common.retry.text) }
             }
-            if (pin != null) TextButton(pin, enabled = !pinned, modifier = Modifier.align(Alignment.End)) {
-                Text(if (pinned) Widgets.pinned.text else Widgets.pin.text)
-            }
         }
     }
 }
 
 @Composable
-private fun MacroTotals(food: FoodStatsDay) {
+internal fun MacroTotals(food: FoodStatsDay) {
     val macros = GeneratedStrings.Food.Macros
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf("protein_g" to macros.protein_g, "fat_g" to macros.fat_g, "carbohydrate_g" to macros.carbohydrate_g)

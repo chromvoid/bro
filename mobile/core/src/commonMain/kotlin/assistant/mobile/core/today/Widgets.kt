@@ -6,7 +6,7 @@ import assistant.mobile.core.LocalizedString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class WidgetSurface { Overview, Health }
+enum class WidgetSurface { Overview }
 
 enum class WidgetId(val key: String) {
     Summary("summary"), Tasks("tasks"), Nutrition("nutrition"), Steps("steps"), Energy("energy"),
@@ -22,10 +22,9 @@ data class WidgetDefinition(
 
 private val personal = setOf("personal.read")
 val healthScopes = personal + setOf("nutrition.read", "activity.read")
-private val overviewOnly = setOf(WidgetSurface.Overview)
 val widgetCatalog = listOf(
-    WidgetDefinition(WidgetId.Summary, Widgets.health, healthScopes, overviewOnly),
-    WidgetDefinition(WidgetId.Tasks, Widgets.tasks, setOf("tasks.read"), overviewOnly),
+    WidgetDefinition(WidgetId.Summary, Widgets.health, healthScopes),
+    WidgetDefinition(WidgetId.Tasks, Widgets.tasks, setOf("tasks.read")),
     WidgetDefinition(WidgetId.Nutrition, Widgets.nutrition, setOf("nutrition.read")),
     WidgetDefinition(WidgetId.Steps, Widgets.steps, personal),
     WidgetDefinition(WidgetId.Energy, Widgets.energy, personal),
@@ -61,8 +60,6 @@ data class WidgetLayout(val ids: List<WidgetId>) {
     companion object {
         fun defaults(surface: WidgetSurface) = WidgetLayout(when (surface) {
             WidgetSurface.Overview -> listOf(WidgetId.Summary, WidgetId.Tasks)
-            WidgetSurface.Health -> listOf(WidgetId.Nutrition, WidgetId.Steps, WidgetId.Energy,
-                WidgetId.Weight, WidgetId.Sleep, WidgetId.Workouts)
         })
     }
 }

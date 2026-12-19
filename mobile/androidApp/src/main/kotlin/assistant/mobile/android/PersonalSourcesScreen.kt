@@ -131,14 +131,25 @@ internal fun PersonalSourcesScreen(
             }
         }
     }
-    if (connecting && state?.canWrite == true) PersonalSheet(localized(GeneratedStrings.Sources.connectTitle), "personal_source_connect_options", { connecting = false }) {
-        OutlinedButton(onClick = { connecting = false; onOpenSource("ddx") },
+    if (connecting && state?.canWrite == true) {
+        PersonalConnectionsSheet({ connecting = false }, onOpenSource, deviceConnections)
+    }
+    state?.let { PersonalSourcePolicySheet(it, controller, onOpenHistory) }
+}
+
+@Composable
+internal fun PersonalConnectionsSheet(
+    close: () -> Unit,
+    onOpenSource: (String) -> Unit,
+    deviceConnections: @Composable (close: () -> Unit) -> Unit,
+) {
+    PersonalSheet(localized(GeneratedStrings.Sources.connectTitle), "personal_source_connect_options", close) {
+        OutlinedButton(onClick = { close(); onOpenSource("ddx") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("personal_source_connect_ddx")) {
             Text(localized(GeneratedStrings.Sources.Device.ddx))
         }
-        deviceConnections { connecting = false }
+        deviceConnections(close)
     }
-    state?.let { PersonalSourcePolicySheet(it, controller, onOpenHistory) }
 }
 
 @Composable

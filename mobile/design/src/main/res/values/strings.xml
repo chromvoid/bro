@@ -4181,15 +4181,12 @@
     <string name="widgets_down" formatted="false">"Переместить ниже"</string>
     <string name="widgets_hide" formatted="false">"Скрыть"</string>
     <string name="widgets_add" formatted="false">"Добавить"</string>
-    <string name="widgets_pin" formatted="false">"Закрепить на Обзоре"</string>
-    <string name="widgets_pinned" formatted="false">"На Обзоре"</string>
     <string name="widgets_food" formatted="false">"+ Еда"</string>
-    <string name="widgets_all" formatted="false">"Все разделы"</string>
     <string name="widgets_sources" formatted="false">"Источники данных"</string>
-    <string name="widgets_goals" formatted="false">"Цели и настройки"</string>
+    <string name="widgets_goals" formatted="false">"Цели"</string>
     <string name="widgets_week" formatted="false">"7 дней"</string>
     <string name="widgets_month" formatted="false">"30 дней"</string>
-    <string name="widgets_recovery" formatted="false">"Сон и восстановление"</string>
+    <string name="widgets_active_kcal" formatted="false">"Активные ккал"</string>
     <string name="widgets_activity" formatted="false">"Активность"</string>
     <string name="widgets_measurements" formatted="false">"Тело"</string>
     <string name="widgets_today" formatted="false">"Сегодня"</string>

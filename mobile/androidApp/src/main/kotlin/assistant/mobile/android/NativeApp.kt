@@ -573,6 +573,19 @@ private fun AppShell(
         when (destination) {
             Destination.Glasses -> { EvenG2Route(onBack = goBack) }
             is Destination.Section -> {
+                @Composable
+                fun DeviceConnections(close: () -> Unit) {
+                    if ("personal.write" !in identity?.scopes.orEmpty()) return
+                    val timezone = identity?.timezone ?: "UTC"
+                    whoop?.let { WhoopCard(it, timezone, accountUser = lease.namespace.userId) }
+                    writableRing?.let { device ->
+                        RingScreenLifecycle(device, true)
+                        RingCard(device, timezone, ringCollectors, lease) { metric ->
+                            close()
+                            openSourceHistory(metric, 7)
+                        }
+                    }
+                }
                 val navigate = { screen: FamilyScreen ->
                     val target = Destination.Section(screen)
                     if (screen == FamilyScreen.Assistant) openTopLevel(target) else navigation.push(target)
@@ -592,8 +605,11 @@ private fun AppShell(
                         )
                     }
                     FamilyScreen.Health -> HealthScreen(
-                        today.health, lease, widgets, identity?.timezone ?: "UTC",
-                        scopes = identity?.scopes.orEmpty(), open = navigation::push, topBar = { NativeTopBar(it) })
+                        today.health, lease, identity?.timezone ?: "UTC",
+                        scopes = identity?.scopes.orEmpty(), open = navigation::push, topBar = { NativeTopBar(it) },
+                        connections = { close ->
+                            PersonalConnectionsSheet(close, openPersonalSource) { DeviceConnections(it) }
+                        })
                     FamilyScreen.Settings -> SettingsScreen(
                         settings, sessions, auth, navigate,
                         appVersion, updates, onInstallPermission,
@@ -667,17 +683,7 @@ private fun AppShell(
                     FamilyScreen.PersonalHistory -> PersonalHistoryScreen(personalHistory, lease, onBack = goBack,
                         bodyPresentation = bodyPresentation, bodyAssets = bodyAssets, onOpenProfile = { navigate(FamilyScreen.Profile) })
                     FamilyScreen.Sources -> PersonalSourcesScreen(personalSources, lease, openPersonalSource, openSourceHistory) { close ->
-                        val timezone = identity?.timezone ?: "UTC"
-                        if ("personal.write" in identity?.scopes.orEmpty()) {
-                            whoop?.let { WhoopCard(it, timezone, accountUser = lease.namespace.userId) }
-                            writableRing?.let { device ->
-                                RingScreenLifecycle(device, true)
-                                RingCard(device, timezone, ringCollectors, lease) { metric ->
-                                    close()
-                                    openSourceHistory(metric, 7)
-                                }
-                            }
-                        }
+                        DeviceConnections(close)
                     }
                     FamilyScreen.Circle, FamilyScreen.Spaces -> CircleScreen(circle, lease,
                         onFriends = { navigate(FamilyScreen.Friends) }, onSpace = openSpace, onChannel = openChannel,
